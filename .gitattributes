@@ -1,0 +1,5 @@
+# Pinned benchmark artifacts and external cross sections use byte-level SHA-256.
+examples/data/cross_sections_external/** text eol=lf
+examples/data/species_packs/ar_4p_six_kernel_nist_branches.yaml text eol=lf
+examples/benchmarks/**/measurements/*.csv text eol=lf
+examples/benchmarks/**/forward_truth/*.csv text eol=lf

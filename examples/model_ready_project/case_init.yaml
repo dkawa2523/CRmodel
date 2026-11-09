@@ -1,0 +1,6 @@
+include: ../use_cases/two_band/case_truth.yaml
+
+# Deliberately different from the packaged spectrum's generating value
+# (3.0e16 m-3), so the project verifies an actual inverse update.
+plasma_state:
+  ne_shells_m3: [1.0e16]

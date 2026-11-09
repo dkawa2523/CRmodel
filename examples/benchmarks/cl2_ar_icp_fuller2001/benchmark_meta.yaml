@@ -6,6 +6,10 @@ source:
     Cl, Cl+, and Ar+ densities in inductively coupled Cl2-Ar plasmas, J. Appl. Phys.
     90, 3182-3191 (2001).
   doi: 10.1063/1.1391222
+  data_availability: The source article reports the spectral procedure and derived density curves.
+limitations:
+- Five synthetic views are generated from the model. The literature source anchors the operating condition and features.
+- The effective Cl2, Cl, Cl+, Ar+, and Xe emitters represent relative signals in this fixture.
 physical_anchor:
   reactor: 13.56 MHz ICP, 6-inch stainless cube with quartz viewports
   rf_power_W: 600
@@ -25,6 +29,27 @@ expected_features:
 - Neutral Cl emission near 822.2 nm with an interference contribution from dissociative
   excitation of Cl2.
 - A weak Xe actinometer line near 828.0 nm.
+score_ratio_pairs:
+  - name: ClII_over_XeI
+    numerator: ClII_481_986
+    denominator: XeI_828_012
+    metric: peak
+    min_relative_signal: 0.09
+  - name: ClI_over_XeI
+    numerator: ClI_822_200_interference
+    denominator: XeI_828_012
+    metric: peak
+    min_relative_signal: 0.02
+  - name: ArII_over_ClII
+    numerator: ArII_480_602
+    denominator: ClII_481_986
+    metric: peak
+    min_relative_signal: 0.02
+  - name: Cl2band_over_ClI
+    numerator: Cl2_band_306
+    denominator: ClI_822_200_interference
+    metric: area
+    min_relative_signal: 0.02
 measurement_model:
   global_wavelength_shift_nm: -0.03
   global_gain: 0.97

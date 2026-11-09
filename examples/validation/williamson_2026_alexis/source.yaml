@@ -1,0 +1,26 @@
+dataset_id: williamson_2026_alexis_figure7
+comparison_basis: relative_photon_emissivity
+source:
+  citation: E. N. Williamson, N. I. Arnold, J. Powell, S. C. Thakur, E. Thomas and S. D. Loch, Plasma Sources Science and Technology 35 (2026) 075001, Figure 7 and Table 3.
+  doi: 10.1088/1361-6595/ae7cb1
+  pdf_url: https://iopscience.iop.org/article/10.1088/1361-6595/ae7cb1/pdf
+  retrieved_pdf_sha256: 894d6054c83fdfad589a4ed899e7523b47f06826192b715f1de99a0b4ddf335b
+  data_doi: 10.35099/f9z9-fy70
+  license: CC-BY-4.0
+artifact:
+  file: figure_7_line_ratios.csv
+  sha256_lf: 0029648f2f414b1aac1d3918032aa5a8f8fe7f973d32a9497191d64df655dcdf
+  figure: 7
+  pdf_page: 11
+  printed_page: 10
+  ratio_axes:
+    panel_a: {zero_y_pt: 152.840988159, upper_tick_y_pt: 85.720001221, upper_tick_value: 20.0}
+    panel_b: {zero_y_pt: 153.039001465, upper_tick_y_pt: 89.501998901, upper_tick_value: 10.0}
+normalization_transition_id: Ar_2p4_852
+electron_reference:
+  method: swept_langmuir_probe
+  electron_temperature_eV: 7.3
+  electron_density_m3: 6.6e14
+instrument:
+  published_resolution_nm: 0.1244
+  calibration: integrating_sphere

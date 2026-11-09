@@ -1,8 +1,12 @@
 include: case_truth_cf4_o2_ar.yaml
+eedf:
+  zones:
+    - {te_eV: 2.1}
+    - {te_eV: 2.0}
+    - {te_eV: 1.7}
 
 plasma_state:
   ne_shells_m3: [1.1e16, 1.0e16, 0.9e16]
-  te_shells_eV: [2.1, 2.0, 1.7]
   metastables:
     Ar_1s5: [5.0e14, 4.0e14, 2.5e14]
   radicals:

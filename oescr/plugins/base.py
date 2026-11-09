@@ -43,6 +43,11 @@ class PluginBase(ABC):
     def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
         return None
 
+    def validate_parameter_box(self, lower: Mapping[str, Any], upper: Mapping[str, Any]) -> None:
+        """Validate endpoint settings and, where required, their coupled extrema."""
+        self.validate_config(lower)
+        self.validate_config(upper)
+
     def catalog_entry(self) -> Dict[str, Any]:
         return {"kind": self.kind, "description": self.description}
 
@@ -73,8 +78,13 @@ class PluginRegistry(Generic[P]):
             known = ", ".join(sorted(self._plugins))
             raise KeyError(f"Unknown plugin kind '{kind}' for registry '{self.name}'. Known: {known}") from exc
 
-    def validate(self, kind: str, cfg: Mapping[str, Any]) -> None:
-        self.get(kind).validate_config(cfg)
+    def validate(self, kind: str, cfg: Mapping[str, Any]) -> P:
+        try:
+            plugin = self.get(kind)
+        except KeyError as exc:
+            raise ValueError(str(exc.args[0])) from exc
+        plugin.validate_config(cfg)
+        return plugin
 
     def list_kinds(self) -> list[str]:
         return sorted(self._plugins)

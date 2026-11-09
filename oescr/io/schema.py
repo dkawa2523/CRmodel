@@ -17,6 +17,7 @@ from typing import Any, Dict
 
 import yaml
 from jsonschema import Draft202012Validator
+from referencing import Registry, Resource
 
 SCHEMA_DIR = Path(__file__).resolve().parents[1] / "schemas"
 AVAILABLE_SCHEMAS = {
@@ -25,7 +26,6 @@ AVAILABLE_SCHEMAS = {
     "project": "project.schema.yaml",
     "instrument": "instrument.schema.yaml",
     "windows": "windows.schema.yaml",
-    "validation": "validation.schema.yaml",
 }
 
 
@@ -55,7 +55,9 @@ def load_schema(schema_name: str) -> Dict[str, Any]:
 @lru_cache(maxsize=None)
 def get_validator(schema_name: str) -> Draft202012Validator:
     schema = load_schema(schema_name)
-    return Draft202012Validator(schema)
+    instrument = load_schema("instrument")
+    registry = Registry().with_resource(instrument["$id"], Resource.from_contents(instrument))
+    return Draft202012Validator(schema, registry=registry)
 
 
 def _format_error(error: Any) -> str:
@@ -64,7 +66,7 @@ def _format_error(error: Any) -> str:
     return f"{location}: {error.message}"
 
 
-def validate_document(doc: Dict[str, Any], schema_name: str) -> None:
+def validate_document(doc: Any, schema_name: str) -> None:
     public_doc = _public_view(doc)
     validator = get_validator(schema_name)
     errors = sorted(validator.iter_errors(public_doc), key=lambda e: list(e.absolute_path))

@@ -41,7 +41,6 @@ from .physics.eedf import (
     resolve_eedf_plugin_spec,
     tabulated_energy_pdf,
 )
-from .physics.quality import DiagnosticPolicyError, DiagnosticReport
 from .physics.rates import REACTION_RATE_PLUGINS, RateCalculator, resolve_reaction_rate_spec
 from .physics.trapping import TRAPPING_PLUGINS
 from .physics.wall import WALL_LOSS_PLUGINS
@@ -53,8 +52,6 @@ __all__ = [
     "BAND_EMISSION_PLUGINS",
     "BAND_PROFILE_PLUGINS",
     "CrossSectionLibrary",
-    "DiagnosticPolicyError",
-    "DiagnosticReport",
     "CompiledCase",
     "CompiledReactionProcess",
     "EEDF_PLUGINS",

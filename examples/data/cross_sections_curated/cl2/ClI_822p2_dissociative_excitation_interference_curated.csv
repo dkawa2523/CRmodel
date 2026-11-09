@@ -1,6 +1,6 @@
-# curve_class: literature_anchored_interference_channel
+# curve_class: illustrative_interference_channel
 # process: effective dissociative-excitation interference channel for the Cl I 822.2 nm actinometry line.
-# anchor_1: separate interference channel retained because Cl2 dissociative excitation can bias simple actinometry at 822.2 nm.
+# limitation: numerical curve is synthetic; its onset is not a physical Cl or Cl2 state-resolved threshold.
 energy_eV,sigma_m2
 0.000000,0.00000000e+00
 0.010000,0.00000000e+00

@@ -1,8 +1,8 @@
 # Physics Models and Approximations
 
-For an equation-level account of every model, its implementation boundary,
-evaluation-critical functions, validation results, and literature sources, see
-[`model_methods_and_validation.md`](model_methods_and_validation.md).
+This document describes the implemented equations and assumptions. See
+[scientific validation](scientific_validation.md) for evidence and limitations,
+and [numerics](numerics_and_inverse.md) for the inverse calculation.
 
 ## Scope
 
@@ -20,20 +20,21 @@ Inputs are assumed to provide, or make inferable:
 
 ## EEDF models
 
-Supported modes:
+Built-in `eedf.kind` values:
 
-- public `eedf.kind` plugins with one validated parameter mapping per zone
-- `te` with `maxwell`, `druyvesteyn`, or `bi_maxwell`
-- `eedf_bimaxwell`
+- `te_maxwell`
+- `te_druyvesteyn`
+- `te_bimaxwell`
 - `eedf_tabulated`
 
-The three `plasma_mode` forms are retained as compatibility syntax and resolve
-to the same EEDF plugin registry. New model families use the public `eedf`
-envelope, so adding one does not require editing the central mode enum or
-forward solver.
+Each zone has its own parameter mapping. For `te_bimaxwell`, supply both
+temperatures and the hot-electron fraction. [EEDF plugins](plugin_interfaces.md#eedf-plugins)
 
-Bi-Maxwell inputs are explicit. The code no longer invents hot temperature or
-hot fraction defaults when te_eedf_kind is bi_maxwell.
+For `eedf_tabulated`, give strictly increasing `energy_eV` knots and nonnegative
+`fE` values. Each table is normalized on its full native support. The density is
+piecewise linear between its knots and zero outside its support. The numerical
+`energy_grid` can refine intervals inside that support. Its bounds do not clip
+the supplied table.
 
 Rate coefficients are computed from
 
@@ -49,7 +50,7 @@ is tracked separately from external validation in
 
 ## Reduced CR model
 
-For each solved excited state, the code assembles a steady linear balance equation
+For each solved state, the code assembles a linear steady-state balance
 
 \[
   M(\theta) n^* = b(\theta)
@@ -77,11 +78,15 @@ externally supplied source contributes to the right-hand side. Two-/three-body
 colliders must be external densities: solved-state colliders would make the
 system nonlinear and are rejected instead of being silently approximated.
 
-Every reaction, radiative transfer, and wall loss produces an auditable matrix
-contribution. Forward zone diagnostics expose per-state volumetric source and
-loss budgets assembled from those same contributions.
+Each reaction, radiative transfer, and wall loss contributes one frequency
+and one source-to-target flux. The same records assemble the rate matrix and
+report per-state volumetric source/loss budgets. The effective radiative
+frequency used for the population loss is shared with the emitted line.
 
-The current CR kernel is intentionally small and transparent. It is not yet a full state-complete atomic or molecular CRM.
+The steady solver requires each solved state to have a route to a positive
+loss from the solved network. It checks the net external source and loss
+from the process frequencies after solving. The external balance check
+catches solutions distorted by rounding a small loss into a large diagonal.
 
 Atomic level and radiative data are independent of the selected collisional
 closure. Reusable species packs therefore own stable states and complete decay
@@ -108,11 +113,32 @@ physical interval from zero to one.
 
 ## Wall loss
 
-Wall loss is represented as an effective first-order loss rate. A state with a
-non-zero wall gamma must define mass_amu. thermal_flux_factor is explicit and
-defaults to 1.0 for compatibility; set it to 0.25 when gamma and the selected
-mean thermal speed use the conventional isotropic flux-to-wall definition.
-This remains an effective OESCR boundary loss, not wall-coupled chemistry.
+Wall loss is an effective first-order rate. Omit `wall` to disable it or set
+`wall.model` explicitly. The `gamma_thermal` model requires `mass_amu` for a
+state with nonzero gamma. `thermal_flux_factor` defaults to 1.0. Use 0.25 when
+gamma is defined for an isotropic thermal flux to the wall.
+The forward model never derives gamma from a range or a statistical prior:
+`wall.gamma` and `wall.gamma_default` are the only coefficient sources. If gamma
+is fitted, its probability model is declared separately in the inverse config.
+
+`states.energy_eV` and optional `states.degeneracy` identify and document the
+declared state. They are not presently used to infer excitation thresholds,
+detailed-balance rates, or photon energies: those numerical inputs belong to
+the reaction/cross-section and transition-wavelength records. A model that
+needs degeneracy-dependent kinetics must declare that relation explicitly in
+its rate plugin rather than assuming the metadata is consumed.
+
+## External-density ownership
+
+Gas fractions, electron density, radicals, metastables, and explicitly configured
+residual gases are assembled into one external-density map for the CR solve. A
+species may occur in exactly one of those source sections. Ambiguous definitions
+are rejected rather than resolved by update order, so adding a new species cannot
+silently replace a neutral, radical, metastable, or electron density.
+A state with `solve: true` must not also be supplied as an external density.
+Use `solve: false` when its population is an independent fixed input.
+Such an upper-state population supplies both its emitted radiation and any
+radiative source into a solved lower state; it is not omitted from emission.
 
 ## Molecular band emitters
 
@@ -126,18 +152,36 @@ The first two are empirical/effective outputs and do not claim the atomic-line
 radiant-power basis. electron_impact_photon_band requires an explicit photon
 yield and applies photon energy, branching ratio, and the 1 / 4 pi factor, so it
 can be combined with atomic radiant-power spectra. ForwardResult exposes the
-total and component bases so mixed legacy outputs are visible. Physical mode is
-the default; legacy effective emitters require an explicit empirical mode.
+total and component bases. Physical mode is the default. Effective emitters
+require `emission_mode: empirical`.
 
 Cross-section tables are checked for finite, non-negative values and strictly
 increasing energy. Their comment metadata, SHA-256 hash, energy range, and EEDF
 coverage are carried in zone diagnostics.
 
-The forward quality policy turns CR rank/conditioning/residual, pre-clip
-negative populations, EEDF upper-grid mass, EEDF edge amplitude, and
-cross-section/EEDF overlap into categorized pass/warning/error events. The
-policy diagnoses numerical/model-domain adequacy; it does not turn an
-internally consistent case into independent scientific validation.
+For a thresholded process whose table begins at the physical threshold, the
+file may explicitly declare:
+
+```text
+# threshold_eV: 12.91
+# lower_extrapolation: zero_below_threshold
+```
+
+The threshold must equal the first tabulated energy and its cross section must
+be zero. The EEDF probability below that threshold is then counted as an
+evaluable, known-zero region rather than missing data, and is reported
+separately as `probability_below_threshold`. `probability_below_data` retains
+its literal meaning and includes all probability below the first table row;
+`uncovered_probability` excludes the declared known-zero part. Without this
+declaration, energy below the table remains uncovered and can trigger the
+coverage diagnostic. Energy above the last data point is always uncovered; no
+high-energy extrapolation is inferred.
+
+The forward audit reports CR rank, conditioning, residuals, pre-clip negative
+populations, EEDF tail mass and edge amplitude, and cross-section/EEDF overlap.
+Its warnings accompany the calculated spectrum and describe numerical behavior
+and model coverage. A CR conditioning estimate can be unavailable after the
+population solve succeeds. Scientific validation requires independent evidence.
 
 ## Geometry
 
@@ -150,17 +194,33 @@ Zone emissivities are projected into chord signals through a shell path-length m
 \]
 
 This is the intended default for the current 5-chord same-height use case.
+Every geometry matrix has one row per chord and one column per zone. All
+weights must be finite and non-negative. For absolute radiance with
+`user_field`, supply the path lengths in metres as an inline matrix or CSV
+and declare `weights_unit: m`.
+
+The optional `asym_lowrank` correction multiplies each row of the geometry
+matrix by `1 + mode1_amplitude * cos(chord_angle)`. Angles and amplitudes
+correspond to chords. This is a wavelength-independent approximation for
+the azimuthal variation of the path weights.
 
 ## Instrument model
 
-The instrument layer applies:
+The instrument layer applies optical throughput and dimensional conversion at
+the incident wavelength, then wavelength mapping and LSF convolution, fixed
+gain and baseline in the declared output unit, and finally detector-bin
+integration. Photon conversion therefore uses the incoming photon energy even
+when the readout wavelength is shifted. Throughput and convolution do not
+commute when transmission varies across a line.
+Dimensioned calibration requires physical spectral-radiance input from every
+emission component. Empirical proxy bands can use relative instrument output;
+they cannot acquire watts or photon-count units by selecting a calibration.
 
-- wavelength shift
-- LSF convolution
-- throughput
-- an optional dimensional calibration transform
-- baseline
-- bin integration onto the coarse measurement grid
+Intrinsic atomic and Gaussian band profiles use their analytic normalization;
+tabulated bands are normalized on their original profile support. Restricting
+the observed wavelength range clips flux instead of redistributing it inside
+the selected range. The observation grid retains the intrinsic line resolution
+until detector integration.
 
 Calibration can retain spectral radiance, convert it to collected spectral
 power using area and solid angle, or convert it to a photoelectron spectrum
@@ -170,44 +230,7 @@ resulting output unit. The coarse detector response is modeled as
 bin edges are inserted explicitly during quadrature so integrated power is not
 lost when fine-grid samples do not land on an edge.
 
-For calibrated-absolute inverse use, an instrument may also declare a relative
-standard calibration uncertainty. It is treated as a common multiplicative
-error across that instrument's spectrum and combined with measurement noise;
-it does not change the forward mean transform.
-
-## Inverse objective
-
-The inverse solver can combine:
-
-- full-spectrum residuals
-- window-fit residuals
-- baseline-corrected line-area residuals
-- baseline-corrected peak residuals
-- named window/ratio feature covariance residuals
-- priors
-- smoothness regularization on shell arrays
-
-Inverse configurations also declare an inference_mode: relative_shape,
-calibrated_absolute, ratio_diagnostic, or actinometry. Calibrated-absolute mode
-rejects fitted automatic gain. The fit result reports measurement-only Jacobian
-singular values, named parameter directions, inactive columns, rank, condition
-number, and interpretation warnings. Priors and smoothing contribute to the
-separate full-objective Laplace calculation, which is a local
-conditional-curvature estimate rather than a complete posterior uncertainty.
-Ratio-diagnostic and actinometry modes require an active ratio residual.
-Actinometry reuses the ratio objective and adds interpretation assumptions; it
-does not invoke an additional chemistry model. The complete input/output and
-claim boundary is maintained in `docs/capability_matrix.md`.
-
-## What is approximated
-
-The most important approximations are:
-
-- no self-consistent chemistry solver
-- effective rather than full molecular band CR
-- simplified trapping treatment
-- simplified wall model
-- low-resolution EEDF inverse restricted to bi-Maxwell
-- Laplace rather than full Bayesian uncertainty quantification
-
-These approximations are deliberate. They keep the code inspectable and modifiable while still enabling realistic workflow prototyping.
+For calibrated-absolute inverse use, an instrument may declare a relative
+standard calibration uncertainty. The inverse pixel objective profiles a
+common multiplicative error on the modeled optical signal of each calibration
+group. The reported spectrum includes its fixed additive detector baseline.

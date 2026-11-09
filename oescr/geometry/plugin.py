@@ -15,12 +15,14 @@ GEOMETRY_PLUGINS: PluginRegistry["GeometryPlugin"] = PluginRegistry("geometry")
 
 
 class GeometryPlugin(PluginBase):
+    def path_weight_unit(self, cfg: Mapping[str, Any]) -> str:
+        """Return 'm' for path lengths or 'dimensionless' for a relative projection."""
+        return "dimensionless"
+
     @abstractmethod
     def build_matrix(self, cfg: Mapping[str, Any]) -> np.ndarray:
+        """Return finite non-negative path weights with rows for chords and columns for zones."""
         raise NotImplementedError
-
-    def postprocess_chord_spectra(self, cfg: Mapping[str, Any], chord_spectra: np.ndarray) -> np.ndarray:
-        return chord_spectra
 
 
 class _ChordAverageGeometry(GeometryPlugin):
@@ -57,6 +59,10 @@ class _AxisymmetricShellGeometry(GeometryPlugin):
         "additionalProperties": True,
     }
 
+    def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
+        if not np.isfinite(float(cfg["chamber_radius_m"])) or not np.isfinite(cfg["chord_r_m"]).all():
+            raise ValueError("Shell chamber_radius_m and chord_r_m must be finite.")
+
     def build_matrix(self, cfg: Mapping[str, Any]) -> np.ndarray:
         geom = cfg.get("geometry", cfg)
         return build_W_axisym_shell(
@@ -64,6 +70,9 @@ class _AxisymmetricShellGeometry(GeometryPlugin):
             radius_m=float(geom["chamber_radius_m"]),
             n_shells=int(geom["n_shells"]),
         )
+
+    def path_weight_unit(self, cfg: Mapping[str, Any]) -> str:
+        return "m"
 
 
 class _AsymLowRankGeometry(_AxisymmetricShellGeometry):
@@ -83,11 +92,11 @@ class _AsymLowRankGeometry(_AxisymmetricShellGeometry):
         "additionalProperties": True,
     }
 
-    def postprocess_chord_spectra(self, cfg: Mapping[str, Any], chord_spectra: np.ndarray) -> np.ndarray:
+    def build_matrix(self, cfg: Mapping[str, Any]) -> np.ndarray:
         geom = cfg.get("geometry", cfg)
-        chord_angles = np.asarray(geom.get("chord_angles_rad", []), dtype=float)
-        mode1 = np.asarray(geom.get("mode1_amplitude", [0.0] * chord_spectra.shape[1]), dtype=float)
-        return apply_lowrank_asymmetry(chord_spectra, chord_angles, mode1)
+        chord_angles = geom.get("chord_angles_rad")
+        mode1 = geom.get("mode1_amplitude")
+        return apply_lowrank_asymmetry(super().build_matrix(cfg), chord_angles, mode1)
 
 
 class _UserFieldGeometry(GeometryPlugin):
@@ -99,6 +108,7 @@ class _UserFieldGeometry(GeometryPlugin):
         "properties": {
             "mode": {"const": "user_field"},
             "weights_file": {"type": "string"},
+            "weights_unit": {"enum": ["m", "dimensionless"]},
             "weights_matrix": {
                 "type": "array",
                 "items": {"type": "array", "items": {"type": "number"}},
@@ -109,19 +119,18 @@ class _UserFieldGeometry(GeometryPlugin):
     }
 
     def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
-        if "weights_file" not in cfg and "weights_matrix" not in cfg:
-            raise ValueError("Geometry mode 'user_field' requires weights_file or weights_matrix.")
+        if ("weights_file" in cfg) == ("weights_matrix" in cfg):
+            raise ValueError("Geometry mode 'user_field' requires exactly one of weights_file or weights_matrix.")
+
+    def path_weight_unit(self, cfg: Mapping[str, Any]) -> str:
+        return str(cfg.get("geometry", cfg).get("weights_unit", "dimensionless"))
 
     def build_matrix(self, cfg: Mapping[str, Any]) -> np.ndarray:
         geom = cfg.get("geometry", cfg)
         if "weights_matrix" in geom:
-            arr = np.asarray(geom["weights_matrix"], dtype=float)
-        else:
-            path = resolve_path(cfg, str(geom["weights_file"]))
-            arr = np.loadtxt(Path(path), delimiter=",")
-        if arr.ndim != 2:
-            raise ValueError("User-field geometry weights must be a 2D matrix.")
-        return np.asarray(arr, dtype=float)
+            return np.asarray(geom["weights_matrix"], dtype=float)
+        path = resolve_path(cfg, str(geom["weights_file"]))
+        return np.loadtxt(Path(path), delimiter=",", ndmin=2)
 
 
 GEOMETRY_PLUGINS.register(_ChordAverageGeometry())
@@ -130,10 +139,7 @@ GEOMETRY_PLUGINS.register(_AsymLowRankGeometry())
 GEOMETRY_PLUGINS.register(_UserFieldGeometry())
 
 
-def get_geometry_plugin(cfg: Mapping[str, Any], *, validate: bool = True) -> GeometryPlugin:
+def get_geometry_plugin(cfg: Mapping[str, Any]) -> GeometryPlugin:
     geom = cfg.get("geometry", cfg)
     kind = str(geom.get("mode", "axisym_shell"))
-    plugin = GEOMETRY_PLUGINS.get(kind)
-    if validate:
-        plugin.validate_config(geom)
-    return plugin
+    return GEOMETRY_PLUGINS.validate(kind, geom)

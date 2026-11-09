@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from dataclasses import dataclass
 from typing import Any, Dict, Mapping
 
 from ..plugins import PluginBase, PluginRegistry
@@ -58,7 +59,7 @@ class _BetaOverridePlugin(TrappingPlugin):
 
 class _EscapeFactorPlugin(TrappingPlugin):
     kind = "escape_factor"
-    description = "Simple escape-factor trapping model with slab/cylinder shape."
+    description = "Slab escape-factor trapping model."
     config_schema = {
         "type": "object",
         "properties": {
@@ -84,23 +85,34 @@ def resolve_trapping_spec(transition: Mapping[str, Any]) -> Dict[str, Any]:
     trap = dict(transition.get("trapping", {}) or {})
     if not trap:
         return {"kind": "none"}
-    if "kind" in trap:
-        return trap
-    if "beta_override" in trap:
-        return {"kind": "beta_override", "beta_override": trap["beta_override"]}
-    shape = trap.get("shape", trap.get("model", "slab"))
-    return {"kind": "escape_factor", "tau0": float(trap.get("tau0", 0.0)), "shape": str(shape)}
+    if "kind" not in trap:
+        raise ValueError("transition.trapping requires an explicit plugin kind.")
+    return trap
 
 
-def effective_A(
-    transition: Dict[str, Any],
-    zone_context: Dict[str, Any] | None = None,
-    *,
-    validate: bool = True,
-) -> float:
+@dataclass(frozen=True)
+class RadiativeRate:
+    transition_id: str
+    coefficient_s_1: float
+    trapping_spec: Mapping[str, Any]
+    trapping_plugin: TrappingPlugin
+
+    def evaluate(self, zone_context: Mapping[str, Any] | None) -> float:
+        rate = float(self.trapping_plugin.effective_A(self.coefficient_s_1, self.trapping_spec, zone_context))
+        if not 0.0 <= rate <= self.coefficient_s_1 < float("inf"):
+            raise ValueError(
+                f"Transition '{self.transition_id}' requires finite radiative rates with 0 <= Aeff <= A."
+            )
+        return rate
+
+
+def prepare_radiative_rate(transition: Mapping[str, Any], *, validate: bool) -> RadiativeRate:
     A = float(transition["A_s-1"])
+    transition_id = str(transition.get("id", "<unknown>"))
+    if not 0.0 <= A < float("inf"):
+        raise ValueError(f"Transition '{transition_id}' radiative rate A must be finite and non-negative.")
     spec = resolve_trapping_spec(transition)
     plugin = TRAPPING_PLUGINS.get(str(spec["kind"]))
     if validate:
         plugin.validate_config(spec)
-    return plugin.effective_A(A, spec, zone_context)
+    return RadiativeRate(transition_id, A, spec, plugin)

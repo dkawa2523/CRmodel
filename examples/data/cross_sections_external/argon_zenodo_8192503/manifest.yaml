@@ -1,0 +1,77 @@
+format: oescr_external_cross_section_bundle/v1
+source:
+  title: Bolsig+ format cross section of e-N2, O2, NO, Ar, O, N
+  creator: Anthony Schmalzried
+  record: 8192503
+  version: v1
+  doi: 10.5281/zenodo.8192503
+  parent_doi: 10.5281/zenodo.8190461
+  license: CC-BY-4.0
+  license_url: https://creativecommons.org/licenses/by/4.0/
+  retrieved: 2026-10-04
+  file: Cross section.txt
+  size_bytes: 2710441
+  md5: c0c1073f5ea940568ce4925b8b242e1a
+  sha256: a203418d62b3ff62d34f0d1d8ad670df27058bd62bb7d88a8f1405a6bdfa1c1b
+transformation:
+  selection: exact LXCat-style target label from the Ar excitation section
+  numeric_rows: preserved without interpolation or smoothing
+  output: canonical energy_eV,sigma_m2 CSV with LF line endings
+  changed_from_source: >-
+    process envelope and comments removed; column header and line endings normalized;
+    threshold and zero-below-threshold evaluation semantics added as comments
+files:
+  - id: ar_ground_2p10
+    excitation_ordinal: 10
+    target_state: Ar_2p10
+    threshold_eV: 12.91
+    source_process_label: Ar -> Ar*((4p)[1/2]1)
+    file: xs_ar_excitation_10_zenodo.csv
+    row_count: 200
+    file_sha256: 13da80b14f79246f9f366fe3603cf504f11d2ca2c0cf50bcb76446c537beff65
+    curve_data_sha256: 0106c18211ebef1bbfc7bc1ecc3c44398e3c3fad3b693d21d1cb7aeb9fb8473b
+  - id: ar_ground_2p9
+    excitation_ordinal: 11
+    target_state: Ar_2p9
+    threshold_eV: 13.08
+    source_process_label: Ar -> Ar*((4p)[5/2]3D3)
+    file: xs_ar_excitation_11_zenodo.csv
+    row_count: 200
+    file_sha256: ed4eb2746847de45150ead86939b9eaa95e12752f5778a0ac8dd3eb72b56c6cb
+    curve_data_sha256: 40a3d4ec72082ac6c70d093e487ebcb22632a545a8f532c3352ab660449c9a13
+  - id: ar_ground_2p8
+    excitation_ordinal: 12
+    target_state: Ar_2p8
+    threshold_eV: 13.09
+    source_process_label: Ar -> Ar*((4p)[5/2]2)
+    file: xs_ar_excitation_12_zenodo.csv
+    row_count: 200
+    file_sha256: 86089ff806d039dceb388589a33b886979a7c94658c3f17dddb5ea755ca3be06
+    curve_data_sha256: 70d419c93b88188d722460fc9244a938fb8e31ae41cb7fb61b95cb188180fec8
+  - id: ar_ground_2p7
+    excitation_ordinal: 13
+    target_state: Ar_2p7
+    threshold_eV: 13.15
+    source_process_label: Ar -> Ar*((4p)[3/2]1)
+    file: xs_ar_excitation_13_zenodo.csv
+    row_count: 200
+    file_sha256: 80607aa6d04aad2f871e321d664207382788f0548a0d1b08749f5600a2cbc33e
+    curve_data_sha256: 48c9b1f4170770c9d95a5270ce877ae523d11cb97ea032dce967325538db066e
+  - id: ar_ground_2p6
+    excitation_ordinal: 14
+    target_state: Ar_2p6
+    threshold_eV: 13.17
+    source_process_label: Ar -> Ar*((4p)[3/2]2)
+    file: xs_ar_excitation_14_zenodo.csv
+    row_count: 200
+    file_sha256: e8d3960d79345ae125dc9a617af753a8d983fd993621cba488cb38965f28f5a4
+    curve_data_sha256: 60ccab65a58f3cdfa6e53a006b1320261764d711aa00005a2cd21f8c1646a16e
+  - id: ar_ground_2p1
+    excitation_ordinal: 18
+    target_state: Ar_2p1
+    threshold_eV: 13.48
+    source_process_label: Ar -> Ar*((4p')[1/2]0)
+    file: xs_ar_excitation_18_zenodo.csv
+    row_count: 200
+    file_sha256: 9800c4ac83f0f618df4963e53d612428d459f2a56a9592f00c7a930991488549
+    curve_data_sha256: 1f2047ac9b5d88fbe1a77cdb6676691cc336f9cdece460881d8283366c59a0ca

@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 from scipy import constants as const
 
 from oescr.data.atomic_db import StateRegistry
 from oescr.data.cross_section_db import CrossSectionLibrary
-from oescr.forward.emissivity import atomic_line_spectrum_zone
+from oescr.forward.model import OESCRModel
+from oescr.io.yaml_loader import load_yaml
 from oescr.physics.cr_atomic import AtomicCRSolver
 from oescr.physics.rates import RateCalculator
 
@@ -70,7 +73,6 @@ def test_two_level_cr_matches_closed_form_population_and_balance() -> None:
     np.testing.assert_allclose(result.matrix, [[quench_rate_s_1 + radiative_rate_s_1]])
     np.testing.assert_allclose(result.rhs, [expected_source_m3_s])
     assert result.populations_m3["U"] == pytest.approx(expected_population_m3)
-    assert result.diagnostics.solve_method == "solve"
     assert result.diagnostics.matrix_rank == 1
     assert result.diagnostics.relative_residual < 1.0e-14
     balance = result.state_balances["U"]
@@ -86,6 +88,17 @@ def test_three_level_cascade_matches_closed_form_branching_and_photon_rates() ->
     upper_to_ground_s_1 = 6.0
     middle_to_ground_s_1 = 5.0
     cfg = {
+        "gas_mixture": {
+            "total_pressure_Pa": 0.0,
+            "gas_temperature_K": 300.0,
+            "fractions": {"X": 1.0},
+        },
+        "geometry": {"mode": "chordavg"},
+        "plasma_state": {"radicals": {"G": [ground_density_m3]}},
+        "eedf": {"kind": "te_maxwell", "zones": [{"te_eV": 2.0}]},
+        "instruments": [
+            {"id": "scan", "wavelength_min_nm": 490.0, "wavelength_max_nm": 710.0, "bin_nm": 0.5}
+        ],
         "states": [
             {"id": "G", "species": "X", "energy_eV": 0.0, "solve": False},
             {"id": "U", "species": "X", "energy_eV": 3.0, "solve": True},
@@ -106,7 +119,8 @@ def test_three_level_cascade_matches_closed_form_branching_and_photon_rates() ->
                 "upper": "U",
                 "lower": "M",
                 "wavelength_nm": 500.0,
-                "A_s-1": upper_to_middle_s_1,
+                "A_s-1": 8.0,
+                "trapping": {"kind": "beta_override", "beta_override": 0.5},
             },
             {
                 "id": "U_to_G",
@@ -126,40 +140,25 @@ def test_three_level_cascade_matches_closed_form_branching_and_photon_rates() ->
         "wall": {"model": "none"},
     }
 
-    result = _solve(cfg, {"G": ground_density_m3})
+    result = OESCRModel(cfg).predict()
     source_m3_s = ground_density_m3 * pump_rate_s_1
     expected_upper_m3 = source_m3_s / (upper_to_middle_s_1 + upper_to_ground_s_1)
     expected_middle_m3 = upper_to_middle_s_1 * expected_upper_m3 / middle_to_ground_s_1
 
-    assert result.populations_m3 == pytest.approx(
+    assert result.zone_populations[0] == pytest.approx(
         {"U": expected_upper_m3, "M": expected_middle_m3}
     )
-    np.testing.assert_allclose(
-        result.matrix,
-        [
-            [upper_to_middle_s_1 + upper_to_ground_s_1, 0.0],
-            [-upper_to_middle_s_1, middle_to_ground_s_1],
-        ],
-    )
-    for balance in result.state_balances.values():
+    for balance in result.zone_diagnostics[0].state_balances.values():
         assert balance.net_m3_s == pytest.approx(0.0, abs=1.0e-5)
 
-    wavelength_nm = np.linspace(450.0, 750.0, 30001)
-    emission = atomic_line_spectrum_zone(
-        cfg,
-        StateRegistry(cfg),
-        result.populations_m3,
-        wavelength_nm,
-        zone_context={"G": ground_density_m3},
-    )
     photon_rates = {
-        float(line["wavelength_nm"]): (
-            float(line["integrated_emissivity_W_m3_sr"])
+        line["wavelength_nm"]: (
+            line["integrated_emissivity_W_m3_sr"]
             * 4.0
             * np.pi
-            / (const.h * const.c / (float(line["wavelength_nm"]) * 1.0e-9))
+            / (const.h * const.c / (line["wavelength_nm"] * 1.0e-9))
         )
-        for line in emission["lines"]
+        for line in result.atomic_line_details[0]
     }
 
     assert photon_rates[500.0] == pytest.approx(upper_to_middle_s_1 * expected_upper_m3)
@@ -170,3 +169,83 @@ def test_three_level_cascade_matches_closed_form_branching_and_photon_rates() ->
     )
     assert photon_rates[500.0] + photon_rates[600.0] == pytest.approx(source_m3_s)
     assert photon_rates[700.0] == pytest.approx(photon_rates[500.0])
+
+
+def test_fixed_upper_density_drives_both_radiative_emission_and_solved_cascade() -> None:
+    case_path = Path(__file__).resolve().parents[1] / "examples" / "benchmarks" / "physical_band_analytic" / "combined_case.yaml"
+    cfg = load_yaml(case_path)
+    fixed_upper = 1.0e12
+    cfg["states"][0]["solve"] = False
+    cfg["states"].append({"id": "middle", "species": "X", "energy_eV": 1.0, "solve": True})
+    cfg["plasma_state"]["radicals"]["X_excited"] = [fixed_upper]
+    cfg["reactions"] = []
+    cfg["transitions"].extend([
+        {
+            "id": "fixed_650", "upper": "X_excited", "lower": "middle",
+            "wavelength_nm": 650.0, "A_s-1": 4.0, "profile": {"kind": "gaussian", "fwhm_nm": 0.05},
+        },
+        {
+            "id": "middle_700", "upper": "middle", "lower": "X",
+            "wavelength_nm": 700.0, "A_s-1": 5.0, "profile": {"kind": "gaussian", "fwhm_nm": 0.05},
+        },
+    ])
+    cfg["instruments"][0]["wavelength_max_nm"] = 705.0
+    model = OESCRModel(cfg)
+    result = model.predict()
+    expected_middle = fixed_upper * 4.0 / 5.0
+    assert result.zone_populations[0]["middle"] == pytest.approx(expected_middle)
+    expected_power = const.h * const.c / (4.0 * np.pi) * (
+        fixed_upper * 1.0e7 / 600.0e-9 + fixed_upper * 4.0 / 650.0e-9 + expected_middle * 5.0 / 700.0e-9
+    )
+    assert np.trapezoid(result.zone_atomic_emissivity[0], result.fine_wavelength_nm) == pytest.approx(expected_power)
+    balance = result.zone_diagnostics[0].state_balances["middle"]
+    assert balance.sources_m3_s["radiative:fixed_650"] == pytest.approx(fixed_upper * 4.0)
+    assert balance.net_m3_s == pytest.approx(0.0)
+    np.testing.assert_allclose(
+        model.predict_spectra()["combined_radiance"]["chord_0"]["intensity"],
+        result.spectra["combined_radiance"]["chord_0"]["intensity"],
+    )
+    cfg["plasma_state"]["radicals"].pop("X_excited")
+    with pytest.raises(ValueError, match="fixed upper state.*requires an externally supplied density"):
+        OESCRModel(cfg)
+
+
+@pytest.mark.parametrize("method", ["solve_populations", "solve_zone"])
+def test_steady_cr_rejects_closed_transfers_despite_roundoff(method: str) -> None:
+    states = ["A", "B", "C"]
+    transfers = [
+        ("A", "B", 0.1), ("A", "C", 0.7), ("B", "A", 0.3),
+        ("B", "C", 0.4), ("C", "A", 0.7), ("C", "B", 0.4), ("G", "A", 1.0),
+    ]
+    cfg = {
+        "states": [{"id": state} for state in states],
+        "reactions": [
+            {
+                "id": f"{source}_to_{target}", "kind": "first_order",
+                "source_state": source, "target_state": target, "coefficient_s-1": rate,
+            }
+            for source, target, rate in transfers
+        ],
+    }
+    energy_eV = np.asarray([0.0, 1.0])
+    solver = AtomicCRSolver(cfg, StateRegistry(cfg), RateCalculator(energy_eV, CrossSectionLibrary()))
+
+    with pytest.raises(ValueError, match="no unique steady-state solution.*A, B, C"):
+        getattr(solver, method)(0, {"G": 1.0}, np.ones_like(energy_eV))
+
+
+def test_steady_cr_checks_particle_balance_before_rounding_small_loss() -> None:
+    cfg = {
+        "states": [{"id": "A"}, {"id": "B"}],
+        "reactions": [
+            {
+                "id": f"{source}_to_{target}", "kind": "first_order",
+                "source_state": source, "target_state": target, "coefficient_s-1": rate,
+            }
+            for source, target, rate in [
+                ("G", "A", 1.0), ("A", "B", 1.0e8), ("B", "A", 1.0e8), ("A", "G", 1.0e-8),
+            ]
+        ],
+    }
+    with pytest.raises(ValueError, match="conserve the external particle balance"):
+        _solve(cfg, {"G": 1.0})

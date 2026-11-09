@@ -1,4 +1,7 @@
-plasma_mode: te
+eedf:
+  kind: te_maxwell
+  zones:
+    - {te_eV: 3.0}
 emission_mode: physical
 
 gas_mixture:
@@ -20,9 +23,7 @@ geometry:
   n_shells: 1
 
 plasma_state:
-  te_eedf_kind: maxwell
   ne_shells_m3: [3.0e16]
-  te_shells_eV: [3.0]
   radicals: {}
   metastables: {}
 

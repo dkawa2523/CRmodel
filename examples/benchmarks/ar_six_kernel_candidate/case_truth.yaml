@@ -1,0 +1,63 @@
+eedf:
+  kind: te_maxwell
+  zones:
+    - {te_eV: 4.0}
+emission_mode: physical
+metadata:
+  benchmark_role: six-upper-state broad-spectrum contract and sensitivity study
+  interpretation: synthetic same-model calculation using validation-candidate cross sections
+  permitted_claim: Maxwellian effective-Te software recovery only; not external physical validation
+
+gas_mixture:
+  total_pressure_Pa: 2.0
+  gas_temperature_K: 400.0
+  fractions: {Ar: 1.0}
+
+energy_grid: {min_eV: 0.0, max_eV: 60.0, n_points: 601}
+
+geometry:
+  mode: axisym_shell
+  chamber_radius_m: 0.05
+  chamber_height_m: 0.08
+  chord_r_m: [0.0]
+  n_shells: 1
+
+plasma_state:
+  ne_shells_m3: [2.0e16]
+  metastables: {}
+  radicals: {}
+
+residuals: {mode: "off", species_density_m3: {}}
+wall: {model: none}
+
+species_packs:
+  - yaml_file: ../../data/species_packs/ar_4p_six_kernel_candidate.yaml
+
+states: []
+reactions: []
+transitions: []
+bands: []
+
+instruments:
+  - id: vis_650_850
+    wavelength_min_nm: 650.0
+    wavelength_max_nm: 850.0
+    bin_nm: 0.2
+    throughput:
+      kind: tabulated
+      wavelength_nm: [650.0, 750.0, 850.0]
+      values: [0.82, 1.0, 0.90]
+    lsf: {kind: gaussian, fwhm_nm: 0.35}
+    baseline: {kind: constant, offset: 0.0}
+    nuisance: {gain: 1.0, wavelength_shift_nm: 0.0}
+  - id: nir_840_1050
+    wavelength_min_nm: 840.0
+    wavelength_max_nm: 1050.0
+    bin_nm: 0.2
+    throughput:
+      kind: tabulated
+      wavelength_nm: [840.0, 930.0, 1050.0]
+      values: [0.91, 1.0, 0.72]
+    lsf: {kind: gaussian, fwhm_nm: 0.40}
+    baseline: {kind: constant, offset: 0.0}
+    nuisance: {gain: 1.0, wavelength_shift_nm: 0.0}

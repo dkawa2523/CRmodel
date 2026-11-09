@@ -1,6 +1,6 @@
-# curve_class: literature_anchored_effective_emitter
+# curve_class: illustrative_effective_emitter
 # process: effective excitation surrogate for Cl I 754.707 nm emission.
-# anchor_1: line center from NIST atomic spectroscopy tables; used as a visible Cl diagnostic window within 200–800 nm instruments.
+# line_center_source: NIST ASD; the numerical excitation curve is synthetic and is not a state-resolved cross section.
 energy_eV,sigma_m2
 0.000000,0.00000000e+00
 0.010000,0.00000000e+00

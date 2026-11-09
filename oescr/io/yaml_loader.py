@@ -15,47 +15,61 @@ configuration fully explicit and reproducible.
 
 from __future__ import annotations
 
+import os
 import re
+from collections.abc import Hashable
 from copy import deepcopy
 from pathlib import Path
-from typing import Any, Dict, Iterable, Mapping, overload
+from typing import Any, Dict, Mapping, overload
 
 import yaml
 
-_NUMERIC_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$")
+
+class _ConfigLoader(yaml.SafeLoader):
+    """Safe YAML with plain scientific notation, preserving quoted strings."""
+
+    def construct_mapping(self, node: yaml.MappingNode, deep: bool = False) -> dict[Any, Any]:
+        # Detect only keys declared together. YAML merge keys and OESCR
+        # includes retain their explicit override semantics.
+        seen: set[Any] = set()
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = self.construct_object(key_node, deep=deep)
+            if not isinstance(key, Hashable):
+                continue  # Delegate invalid mapping keys to SafeLoader.
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    "while constructing a mapping", node.start_mark,
+                    f"found duplicate key {key!r}", key_node.start_mark,
+                )
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
 
 
-def _coerce_scalar(value: Any) -> Any:
-    if isinstance(value, str) and _NUMERIC_RE.match(value.strip()):
-        s = value.strip()
-        try:
-            if any(ch in s for ch in ".eE"):
-                return float(s)
-            return int(s)
-        except ValueError:
-            return value
-    return value
-
-
-def _coerce_numeric_scalars(obj: Any) -> Any:
-    if isinstance(obj, dict):
-        return {k: _coerce_numeric_scalars(v) for k, v in obj.items()}
-    if isinstance(obj, list):
-        return [_coerce_numeric_scalars(v) for v in obj]
-    return _coerce_scalar(obj)
-
-
+# PyYAML's default resolver leaves values such as 1e16 as strings. Resolve only
+# plain exponential scalars; post-load coercion would also corrupt quoted IDs.
+_ConfigLoader.add_implicit_resolver(
+    "tag:yaml.org,2002:float",
+    re.compile(r"^[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eE][+-]?\d+$"),
+    list("+-0123456789."),
+)
 
 _PATH_KEYS = {
     "file",
     "files",
+    "files_glob",
     "yaml_file",
-    "window_registry",
+    "registry",
     "profile_file",
     "cross_section_file",
+    "wavelength_grid_file",
+    "covariance_file",
+    "covariance_files",
+    "weights_file",
     "case",
     "inverse",
-    "project",
+    "default_dir",
     "measurement_file",
     "measurement_files",
 }
@@ -63,12 +77,14 @@ _PATH_SUFFIXES = ("_file", "_files", "_path", "_yaml", "_yaml_file", "_registry"
 _PATH_EXTENSIONS = {".yaml", ".yml", ".csv", ".json", ".txt", ".md", ".toml"}
 
 
-def _deep_merge(base: Any, override: Any) -> Any:
+def deep_merge(base: Any, override: Any) -> Any:
+    """Return a recursive copy-on-write merge of two configuration values."""
+
     if isinstance(base, dict) and isinstance(override, dict):
         out = deepcopy(base)
         for key, value in override.items():
             if key in out:
-                out[key] = _deep_merge(out[key], value)
+                out[key] = deep_merge(out[key], value)
             else:
                 out[key] = deepcopy(value)
         return out
@@ -85,11 +101,18 @@ def _looks_like_relative_path(value: str) -> bool:
         return False
     if value.startswith("#"):
         return False
-    return p.suffix.lower() in _PATH_EXTENSIONS or "/" in value or "\\" in value
+    return (
+        p.suffix.lower() in _PATH_EXTENSIONS
+        or "/" in value
+        or "\\" in value
+        or any(token in value for token in "*?[")
+    )
 
 
 def _should_rebase(key: str | None, value: str) -> bool:
-    if key is not None and (key in _PATH_KEYS or key.endswith(_PATH_SUFFIXES)):
+    if key in _PATH_KEYS:
+        return bool(value) and not value.startswith(("${", "#")) and not Path(value).is_absolute() and "://" not in value
+    if key is not None and key.endswith(_PATH_SUFFIXES):
         return _looks_like_relative_path(value)
     return False
 
@@ -99,8 +122,11 @@ def _rebase_string_path(value: str, from_base: Path, to_base: Path) -> str:
     try:
         return str(src.relative_to(to_base.resolve()))
     except ValueError:
-        import os
-        return os.path.relpath(src, start=to_base.resolve())
+        try:
+            return os.path.relpath(src, start=to_base.resolve())
+        except ValueError:
+            # Windows paths on separate volumes have no relative spelling.
+            return str(src)
 
 
 def _rebase_relative_paths(obj: Any, from_base: Path, to_base: Path, key: str | None = None) -> Any:
@@ -140,9 +166,9 @@ def _normalize_include_list(value: Any) -> list[str]:
         return []
     if isinstance(value, str):
         return [value]
-    if isinstance(value, Iterable):
-        return [str(v) for v in value]
-    raise TypeError("'include' must be a string or a list of strings.")
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return value
+    raise ValueError("'include' must be a string or a list of strings.")
 
 
 def _load_yaml_internal(path: Path, stack: tuple[Path, ...] = ()) -> Dict[str, Any]:
@@ -152,7 +178,7 @@ def _load_yaml_internal(path: Path, stack: tuple[Path, ...] = ()) -> Dict[str, A
         raise ValueError(f"YAML include cycle detected: {cycle}")
 
     with resolved.open("r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f) or {}
+        raw = yaml.load(f, Loader=_ConfigLoader) or {}
     if not isinstance(raw, dict):
         raise ValueError(f"Top-level YAML document must be a mapping: {resolved}")
 
@@ -167,11 +193,10 @@ def _load_yaml_internal(path: Path, stack: tuple[Path, ...] = ()) -> Dict[str, A
         inc_clean.pop("__base_dir__", None)
         inc_clean.pop("__path__", None)
         inc_clean = _rebase_relative_paths(inc_clean, from_base=inc_path.parent, to_base=base_dir)
-        merged = _deep_merge(merged, inc_clean)
+        merged = deep_merge(merged, inc_clean)
 
-    merged = _deep_merge(merged, raw)
+    merged = deep_merge(merged, raw)
     merged = _expand_variables(merged, base_dir)
-    merged = _coerce_numeric_scalars(merged)
     merged["__base_dir__"] = str(base_dir.resolve())
     merged["__path__"] = str(resolved)
     return merged
@@ -197,6 +222,23 @@ def save_yaml(data: Dict[str, Any], path: str | Path) -> None:
     clean.pop("__path__", None)
     with path.open("w", encoding="utf-8") as f:
         yaml.safe_dump(clean, f, sort_keys=False)
+
+
+def rebase_config_paths(data: Dict[str, Any], destination_dir: str | Path) -> Dict[str, Any]:
+    """Copy a loaded config while preserving its relative file references.
+
+    A resolved config carries ``__base_dir__`` in memory. When it is written to
+    another directory, path-valued fields must be rebased before the internal
+    loader metadata is removed; otherwise a saved optimized case may point at
+    unrelated files beside the output directory.
+    """
+
+    source_dir = Path(data.get("__base_dir__", ".")).resolve()
+    destination = Path(destination_dir).resolve()
+    clean = deepcopy(data)
+    clean.pop("__base_dir__", None)
+    clean.pop("__path__", None)
+    return _rebase_relative_paths(clean, from_base=source_dir, to_base=destination)
 
 
 @overload

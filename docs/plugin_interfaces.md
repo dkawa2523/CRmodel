@@ -1,33 +1,8 @@
-# Plugin interfaces and extension surface
+# Plugin interfaces
 
-This revision formalizes the extension points of the code base.
-
-## Design goal
-
-A third party should be able to answer three questions quickly.
-
-1. **Which submodel am I replacing?**
-2. **What configuration contract does it accept?**
-3. **What method must I implement?**
-
-To support that, the code now exposes explicit plugin registries and plugin contracts.
-For the prior decision between a data-only addition and a plugin, and for the
-exact supported edit points, see `docs/extension_workflow.md`.
-
-## Built-in registries
-
-- `EEDF_PLUGINS`
-- `REACTION_RATE_PLUGINS`
-- `BAND_PROFILE_PLUGINS`
-- `BAND_EMISSION_PLUGINS`
-- `TRAPPING_PLUGINS`
-- `WALL_LOSS_PLUGINS`
-- `GEOMETRY_PLUGINS`
-- `THROUGHPUT_PLUGINS`
-- `LSF_PLUGINS`
-- `BASELINE_PLUGINS`
-
-These are available from `oescr.api`.
+Use a plugin to add an equation or observation operator. Add spectroscopic
+inputs through a pack when the calculation already exists. The registries are
+available from `oescr.api`. [Data extension](extension_workflow.md)
 
 ## Core contract
 
@@ -68,10 +43,9 @@ Built-ins:
 - `te_maxwell`
 - `te_druyvesteyn`
 - `te_bimaxwell`
-- `eedf_bimaxwell`
 - `eedf_tabulated`
 
-The public case envelope is independent of the legacy `plasma_mode` selector:
+Set `kind` once for the case and provide each zone's parameters.
 
 ```yaml
 eedf:
@@ -84,8 +58,20 @@ eedf:
 
 `zones` must match `geometry.n_shells`. For each zone, OESCR combines the
 envelope `kind` with that zone mapping, validates the resulting object against
-the selected plugin schema, and passes it to `build_pdf`. A case must use either
-`eedf` or the compatibility `plasma_mode` input, never both.
+the selected plugin schema, and passes it to `build_pdf`. Return a finite,
+nonnegative value for each supplied energy point. The piecewise-linear density
+must integrate to one on that grid.
+
+For direct calls to `build_eedf_for_zone` with `eedf_tabulated`, pass the
+zone's native energy axis as a NumPy array, optionally with additional points
+inside the same support. `tabulated_energy_pdf` evaluates the native normalized
+density at arbitrary points, including zero outside the support.
+
+The inverse passes the resolved lower and upper parameter mappings to
+`validate_parameter_box`. The default validates each mapping. Override this
+method if your plugin has coupled constraints that must hold across the
+independent ranges. The two-temperature model checks the highest cold
+temperature against the lowest hot temperature.
 
 ```python
 import numpy as np
@@ -116,7 +102,7 @@ EEDF_PLUGINS.register(MyEEDF())
 
 ### Reaction-rate plugins
 
-Located in `oescr.physics.rates`.
+`REACTION_RATE_PLUGINS` is defined in `oescr.physics.rates`.
 
 Execution method:
 
@@ -130,9 +116,14 @@ Built-ins:
 - `threshold_model`
 - `constant`
 
+As for EEDF plugins, the inverse calls `validate_parameter_box` on the resolved
+rate settings when their bounds change. The threshold model checks the highest
+threshold against the lowest allowed peak. The same check serves atomic
+processes and molecular bands that use a reaction-rate plugin.
+
 ### Band plugins
 
-Located in `oescr.physics.bands`.
+`BAND_PROFILE_PLUGINS` and `BAND_EMISSION_PLUGINS` are defined in `oescr.physics.bands`.
 
 Profile method:
 
@@ -148,7 +139,7 @@ emissivity(cfg, band, wavelength_nm, external_densities, eedf_pdf, rate_calc) ->
 
 ### Trapping plugins
 
-Located in `oescr.physics.trapping`.
+`TRAPPING_PLUGINS` is defined in `oescr.physics.trapping`.
 
 Execution method:
 
@@ -156,9 +147,13 @@ Execution method:
 effective_A(A_s1, trapping_cfg, zone_context) -> float
 ```
 
+The result is the escape-weighted radiative frequency and must be finite,
+between zero and `A_s1`. The forward model uses this single value for the
+population balance and line emissivity.
+
 ### Wall-loss plugins
 
-Located in `oescr.physics.wall`.
+`WALL_LOSS_PLUGINS` is defined in `oescr.physics.wall`.
 
 Execution method:
 
@@ -168,26 +163,37 @@ loss_rate(wall_cfg, geometry_cfg, gas_temperature_K, state_id, species, mass_amu
 
 ### Geometry plugins
 
-Located in `oescr.geometry.plugin`.
+`GEOMETRY_PLUGINS` is defined in `oescr.geometry.plugin`.
 
 Execution methods:
 
 ```python
 build_matrix(cfg) -> np.ndarray
-postprocess_chord_spectra(cfg, chord_spectra) -> np.ndarray
+path_weight_unit(cfg) -> str
 ```
+
+The matrix has one row per chord and one column per zone. The default unit is
+`dimensionless`. Return `m` for physical path lengths that support a radiance
+prediction. Apply wavelength-independent chord weights in `build_matrix`.
+Spectral shaping belongs to the emission or instrument model.
 
 ### Instrument-model plugins
 
-Located in `oescr.instrument.*`.
+- `THROUGHPUT_PLUGINS` in `oescr.instrument.throughput`
+- `LSF_PLUGINS` in `oescr.instrument.lsf`
+- `BASELINE_PLUGINS` in `oescr.instrument.baseline`
 
-- throughput
-- LSF
-- baseline
+The default LSF preparation uses `kernel(spec, dx_nm)`. The kernel is an
+odd-length, finite, nonnegative array with unit sum and zero displacement at
+its middle sample. Throughput and gain set the signal scale. The built-in
+Voigt prepares a response directly from the full profile and modeled source
+blocks. Its standalone `kernel()` still returns a finite centered array for
+callers that explicitly need that representation.
 
-Plugin schema validator objects are cached. Static geometry and instrument
-preparation occurs during case compilation; runtime EEDF values remain
-validated because fitted values change between evaluations.
+Plugin schema validator objects are cached. Case compilation binds the
+implementations it uses and prepares the geometry and instrument response.
+New plugin registrations apply to newly compiled cases. EEDF parameters are
+validated when evaluated because fitted values change between evaluations.
 
 ## Example: register a custom wall-loss model
 
@@ -213,13 +219,10 @@ class MyWallModel(WallLossPlugin):
 WALL_LOSS_PLUGINS.register(MyWallModel())
 ```
 
-## CLI catalog
+## Registry catalog
 
-```bash
-python scripts/list_plugins.py
-python scripts/list_plugins.py eedf
+```python
+from oescr.api import EEDF_PLUGINS
+
+print(EEDF_PLUGINS.catalog())
 ```
-
-## Architectural consequence
-
-This does **not** make the code magically complete. It does make the extension surface explicit, testable, and stable enough for long-term collaborative development.

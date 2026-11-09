@@ -29,6 +29,10 @@ class _ConstantThroughput(ThroughputPlugin):
         "additionalProperties": False,
     }
 
+    def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
+        if not np.isfinite(float(cfg["value"])):
+            raise ValueError("Instrument throughput must be finite.")
+
     def evaluate(self, cfg: Mapping[str, Any], wavelength_nm: np.ndarray) -> np.ndarray:
         return np.full_like(wavelength_nm, float(cfg["value"]), dtype=float)
 
@@ -52,8 +56,10 @@ class _TabulatedThroughput(ThroughputPlugin):
         val = np.asarray(cfg["values"], dtype=float)
         if len(wl) != len(val):
             raise ValueError("Tabulated throughput requires wavelength_nm and values arrays of equal length.")
-        if np.any(np.diff(wl) <= 0.0):
-            raise ValueError("Tabulated throughput wavelength_nm must be strictly increasing.")
+        if not np.all(np.isfinite(wl) & (wl > 0.0)) or np.any(np.diff(wl) <= 0.0):
+            raise ValueError("Tabulated throughput wavelength_nm must be finite, positive and strictly increasing.")
+        if not np.all(np.isfinite(val)):
+            raise ValueError("Tabulated throughput values must be finite.")
 
     def evaluate(self, cfg: Mapping[str, Any], wavelength_nm: np.ndarray) -> np.ndarray:
         wl = np.asarray(cfg["wavelength_nm"], dtype=float)
@@ -69,26 +75,6 @@ def normalize_throughput_config(inst_cfg: Mapping[str, Any]) -> Dict[str, Any]:
     thr = inst_cfg.get("throughput", 1.0)
     if isinstance(thr, (int, float)):
         return {"kind": "constant", "value": float(thr)}
-    if isinstance(thr, dict):
-        if "kind" in thr:
-            out = dict(thr)
-            if out["kind"] == "tabulated" and "values" not in out and "value" in out:
-                out["values"] = list(out["value"])
-                out.pop("value", None)
-            return out
-        if "wavelength_nm" in thr and "value" in thr:
-            return {"kind": "tabulated", "wavelength_nm": list(thr["wavelength_nm"]), "values": list(thr["value"])}
-    raise ValueError("Unsupported throughput format. Use a scalar or a mapping with kind/wavelength_nm/values.")
-
-
-def evaluate_throughput(
-    inst_cfg: Dict[str, Any],
-    wavelength_nm: np.ndarray,
-    *,
-    validate: bool = True,
-) -> np.ndarray:
-    spec = normalize_throughput_config(inst_cfg)
-    plugin = THROUGHPUT_PLUGINS.get(str(spec["kind"]))
-    if validate:
-        plugin.validate_config(spec)
-    return plugin.evaluate(spec, wavelength_nm)
+    if isinstance(thr, dict) and "kind" in thr:
+        return dict(thr)
+    raise ValueError("Throughput requires a scalar or a mapping with kind.")

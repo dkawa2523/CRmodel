@@ -1,4 +1,6 @@
-# 数値実験の根拠と再現
+# 2026年10月27日版の固定資料
+
+この資料の数値・実行手順・組版情報は2026年10月27日版に対応します。2026年11月9日改訂版の根拠と再実行手順は[レポート索引](../README.md)から確認できます。
 
 本ディレクトリは論文図表の数値、標準結果、実行記録、検証に用いたソースの固定コピーを保存する。解析解との保存則確認を除き、測定入力はすべて同じ前向きモデルから生成した数値fixtureである。実測に対する電子温度・電子密度の精度を示す資料ではない。
 
@@ -18,7 +20,7 @@ CSVの `relative_error` / `relative_l2` は0–1の比率であり、本文の�
 
 ## 再実行
 
-現在のリポジトリで再計算する場合は、Python 3.10以上の環境で以下を実行する。
+論文の数値を再計算するには、`source_snapshot.zip` を新しい空ディレクトリへ展開する。展開先を作業ディレクトリとして、Python 3.10以上の環境で以下を実行する。
 
 ```powershell
 python -m pip install -e ".[dev]"
@@ -27,7 +29,9 @@ python docs/oescr_paper/reproduce/run_benchmarks.py
 
 この操作は測定fixtureを書き換えず、`.local_outputs/paper_benchmarks/` に結果を生成する。続けて図と根拠CSVを生成する。NF3とCl2の長いempirical fitを省く場合は `--skip-multichord` を指定する。ただし、その場合は既存出力があれば図に再利用されるため、完全な再現には省略しない。
 
-論文の数値を同じソースから再現する場合は、`source_snapshot.zip` を新しい空ディレクトリへ展開し、その場所を作業ディレクトリとして使う。archive内にも同じ `docs/oescr_paper/reproduce/` の実行スクリプトが入っている。環境に依存した数値微差はあり得るため、全桁一致と科学的な一致を区別する。archiveのhashはmanifestと照合できる。
+再現スクリプトは固定スナップショットのコマンドと出力形式を使用する。環境に依存した数値微差はあり得るため、全桁一致と科学的な一致を区別する。archiveのhashはmanifestと照合できる。
+
+現行コードの実行コマンドと標準結果の読込先は、ベンチマーク例に記載している。 [六カーネルArベンチマーク](../../../examples/benchmarks/ar_six_kernel_candidate/README.md)
 
 共通状態runnerが終了code1になるのは、保存済みAr/Cl2生成fixtureの回復誤差とholdoutが設定済み閾値を満たさないためである。後続の実験はこの結果を記録して継続する。最適化自体の収束と回復ゲートの合否を混同しない。
 
@@ -35,7 +39,7 @@ python docs/oescr_paper/reproduce/run_benchmarks.py
 
 ## CSV/YAMLから図までの経路
 
-`run_benchmarks.py` は各runnerを実行した後、同じディレクトリの `make_benchmark_figures.py` を実行する。この図生成スクリプトだけを再実行する場合は、リポジトリルートから以下を使う。
+`run_benchmarks.py` は各runnerを実行した後、同じディレクトリの `make_benchmark_figures.py` を実行する。この図生成スクリプトだけを再実行する場合も、固定スナップショットの展開先から以下を使う。
 
 ```powershell
 python docs/oescr_paper/reproduce/make_benchmark_figures.py

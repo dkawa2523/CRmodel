@@ -77,11 +77,11 @@ def main() -> None:
     box(0.06, 0.877, 0.41, 0.074,
         "物理・装置の入力\nプラズマ状態／反応データ／観測条件", highlight=True, size=10.5)
     box(0.53, 0.877, 0.41, 0.074,
-        "測定・推定の入力\n測定スペクトル／推定対象・範囲", highlight=True, size=10.5)
+        "測定・推定の入力\n外部で準備した測定／推定対象・範囲", highlight=True, size=10.5)
     box(0.06, 0.758, 0.41, 0.095,
         "固定構造の準備\n状態・反応／格子・固有線形状\n視線・観測計画", size=10.5)
     box(0.53, 0.758, 0.41, 0.095,
-        "測定の準備\nQC／fit窓／共分散", size=10.8)
+        "測定と推定範囲の準備\n波長ビンの対応／選択窓／誤差", size=10.5)
     arrow([(0.265, 0.877), (0.265, 0.853)])
     arrow([(0.735, 0.877), (0.735, 0.853)])
 
@@ -89,15 +89,15 @@ def main() -> None:
         (0.653, "状態量の設定・更新"),
         (0.575, r"EEDF・速度係数 $k$ の計算"),
         (0.497, "定常CR・固有発光"),
-        (0.419, "視線積分・装置応答・画素平均"),
-        (0.341, r"重み付き残差 $\mathbf{r}$ の計算"),
-        (0.263, "最適化：パラメータ更新"),
+        (0.419, "視線積分・装置応答・波長ビン平均"),
+        (0.341, r"スペクトルまたは発光比の残差 $\mathbf{r}$"),
+        (0.263, "最適化による状態量の更新"),
     ]
     height = 0.052
     for cy, label in stages:
         box(0.20, cy - height / 2, 0.58, height, label,
             highlight=cy in (0.653, 0.263))
-    for (upper, _), (lower, _) in zip(stages, stages[1:]):
+    for (upper, _), (lower, _) in zip(stages[:-1], stages[1:], strict=True):
         arrow([(0.49, upper - height / 2), (0.49, lower + height / 2)])
 
     arrow([(0.265, 0.758), (0.265, 0.694), (0.49, 0.694), (0.49, 0.679)])
@@ -106,15 +106,15 @@ def main() -> None:
     text(0.855, 0.538, "測定値\n誤差モデル", size=10.5, color=GRAY)
 
     arrow([(0.20, 0.263), (0.065, 0.263), (0.065, 0.653), (0.20, 0.653)])
-    text(0.113, 0.461, "未収束：状態量を更新", size=10.5, color=BLUE, rotation=90)
+    text(0.113, 0.461, "試行を継続", size=10.5, color=BLUE, rotation=90)
 
     arrow([(0.49, 0.237), (0.49, 0.167)])
-    text(0.555, 0.228, "収束", size=10.5, color=BLUE)
+    text(0.555, 0.225, "探索終了", size=9.5, color=BLUE)
     box(0.16, 0.112, 0.66, 0.055,
-        "標準結果：物理量・予測・残差", highlight=True)
+        "標準結果\n終了状態／推定値／予測と測定／局所感度", highlight=True, size=10.5)
     arrow([(0.49, 0.112), (0.49, 0.087)])
     box(0.06, 0.022, 0.88, 0.065,
-        "任意の最終診断\nSVD／profile／局所曲率／順解析品質", size=10.5)
+        "任意の最終診断\n順解析の品質／SVD／profile／局所曲率", size=10.5)
 
     OUT.mkdir(parents=True, exist_ok=True)
     fig.savefig(OUT / "computation_flow.pdf")

@@ -1,0 +1,46 @@
+dataset_id: sayyed_2025_bosch_oes_native_pixels
+measurement_basis: relative_detector_counts
+reference_group: Wafer_01
+source:
+  citation: Sayyed, M. A., Seifert, T., Zieger, S., Schwarzenberg, S., Deshmukh, A., Haase, M., and
+    Langer, J. (2025), A Multi-Model Dataset for BOSCH Plasma-Etching, Zenodo.
+  doi: 10.5281/zenodo.17122442
+  url: https://zenodo.org/records/17122442
+  license: CC-BY-4.0
+  file: Day_2024_08_05.nc
+  download_url: https://zenodo.org/records/17122442/files/Day_2024_08_05.nc?download=1
+  repository_md5: 4d13022c1817334dd02ffdfa936c4469
+acquisition:
+  original_detector_rows: 3648
+  nominal_sampling_hz: 25
+  spectral_response: not supplied in this extract
+feature_windows:
+- label: feature_684.39
+  center_nm: 684.39
+  half_width_nm: 1.0
+- label: feature_515.14
+  center_nm: 515.14
+  half_width_nm: 1.0
+frames:
+  Wafer_01:
+  - file: wafer_01_5000.csv
+    sha256_lf: b06f4cd63d91f1d06e2c82e45b8d8e69f9e5871c9be7632ef2b4d990cc40f041
+    source_group: Wafer_01
+    source_row_0based: 5000
+    timestamp_utc: '2024-08-05T13:37:55.118448+00:00'
+  - file: wafer_01_5001.csv
+    sha256_lf: e56d1319c41745b12a79ffd4b325b480d55488e0555db90c42844c170fdab578
+    source_group: Wafer_01
+    source_row_0based: 5001
+    timestamp_utc: '2024-08-05T13:37:55.159707+00:00'
+  Wafer_02:
+  - file: wafer_02_5000.csv
+    sha256_lf: 34d1c6681e71d226e01b7aebb462b83d81a4f128f30b7a5ac96b5fa0ecd1d0de
+    source_group: Wafer_02
+    source_row_0based: 5000
+    timestamp_utc: '2024-08-05T13:49:26.908184+00:00'
+  - file: wafer_02_5001.csv
+    sha256_lf: 97fd9b27e0087bbec263a9134442d9610b932e6e43e8b77ad8e8bf5b68225394
+    source_group: Wafer_02
+    source_row_0based: 5001
+    timestamp_utc: '2024-08-05T13:49:26.950282+00:00'

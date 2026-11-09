@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import csv
+import shutil
 import sys
 from pathlib import Path
 from typing import Iterable
@@ -10,11 +12,13 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from oescr.data.provenance import file_sha256
 from oescr.forward.model import OESCRModel
 from oescr.io.spectrum_csv import write_spectrum_csv
 from oescr.io.yaml_loader import load_yaml, save_yaml
 
 BENCH_ROOT = Path(__file__).resolve().parents[1] / "examples" / "benchmarks"
+DEFAULT_OUTPUT = BENCH_ROOT.parents[1] / ".local_outputs" / "fixture_candidates"
 
 
 def iter_benchmark_dirs(selection: list[str] | None) -> Iterable[Path]:
@@ -60,25 +64,25 @@ def write_measurement_csv(path: Path, wl: np.ndarray, y: np.ndarray, comments: l
 
 
 
-def build_one(bench_dir: Path) -> None:
+def build_one(bench_dir: Path, destination: Path) -> None:
     meta = load_yaml(bench_dir / "benchmark_meta.yaml")
+    if destination.resolve().is_relative_to(bench_dir.resolve()):
+        raise ValueError("Fixture candidates must be written outside their source directory.")
     case_truth = bench_dir / "case_truth.yaml"
     model = OESCRModel.from_yaml(case_truth)
-    result = model.predict()
+    spectra = model.predict_spectra()
 
     mm = meta.get("measurement_model", {})
     seed = int(mm.get("seed", 0))
     rng = np.random.default_rng(seed)
 
-    meas_dir = bench_dir / "measurements"
-    truth_dir = bench_dir / "forward_truth"
+    meas_dir = destination / "measurements"
+    truth_dir = destination / "forward_truth"
     meas_dir.mkdir(parents=True, exist_ok=True)
     truth_dir.mkdir(parents=True, exist_ok=True)
 
-    summary = {"benchmark_id": meta.get("benchmark_id"), "instrument_summaries": {}}
-
-    for inst_id, chord_map in result.spectra.items():
-        inst_summary = {}
+    generated_files = []
+    for inst_id, chord_map in spectra.items():
         for chord_key, spec in chord_map.items():
             wl = np.asarray(spec["wavelength_nm"], dtype=float)
             y = np.asarray(spec["intensity"], dtype=float)
@@ -91,13 +95,15 @@ def build_one(bench_dir: Path) -> None:
                 f"source: {meta.get('source', {}).get('citation', '')}",
                 f"kind: {meta.get('benchmark_kind')}",
                 f"chord: {chord_key}",
-                "note: literature-anchored measurement-like spectrum, not redistributed raw experimental data",
+                "note: synthetic measurement-like spectrum using the benchmark's declared evidence, not redistributed raw experimental data",
                 f"output_basis: {spec['output_basis']}",
                 f"output_unit: {spec['output_unit']}",
             ]
-            write_measurement_csv(meas_dir / f"{chord_key}.csv", wl, y_meas, comments)
+            measured_path = meas_dir / f"{chord_key}.csv"
+            truth_path = truth_dir / f"{inst_id}_{chord_key}.csv"
+            write_measurement_csv(measured_path, wl, y_meas, comments)
             write_measurement_csv(
-                truth_dir / f"{inst_id}_{chord_key}.csv",
+                truth_path,
                 wl,
                 y,
                 comments[:4]
@@ -107,24 +113,68 @@ def build_one(bench_dir: Path) -> None:
                     f"output_unit: {spec['output_unit']}",
                 ],
             )
-            inst_summary[chord_key] = {
-                "max_truth": float(np.max(y)),
-                "max_measurement": float(np.max(y_meas)),
-                "mean_measurement": float(np.mean(y_meas)),
-            }
-        summary["instrument_summaries"][inst_id] = inst_summary
+            generated_files.extend((measured_path, truth_path))
+    save_yaml({"files": [
+        {"file": path.relative_to(destination).as_posix(), "sha256": file_sha256(path)}
+        for path in sorted(generated_files)
+    ]}, destination / "fixture_hashes.yaml")
+    print(f"Built benchmark fixture candidates in {destination}")
 
-    save_yaml(summary, bench_dir / "measurement_summary.yaml")
-    print(f"Built benchmark measurements in {bench_dir}")
 
+
+def build_two_band(output: Path) -> None:
+    """Build candidates for the noiseless minimal inverse example and adapter input."""
+    source = BENCH_ROOT.parent / "use_cases" / "two_band"
+    spectrum = OESCRModel.from_yaml(source / "case_truth.yaml").predict_spectra()["two_band_radiance"]["chord_0"]
+    directory = output / "two_band"
+    directory.mkdir(parents=True, exist_ok=True)
+    sigma = 0.01 * float(np.max(spectrum["intensity"]))
+    with (directory / "measurement.csv").open("w", encoding="utf-8", newline="") as stream:
+        for key in ("output_basis", "output_unit", "calibration_reference"):
+            stream.write(f"# {key}: {spectrum[key]}\n")
+        writer = csv.writer(stream)
+        writer.writerow(["wavelength_nm", "intensity", "sigma"])
+        writer.writerows(
+            (f"{wavelength:.8f}", f"{value:.12e}", f"{sigma:.12e}")
+            for wavelength, value in zip(spectrum["wavelength_nm"], spectrum["intensity"], strict=True)
+        )
+    # This checked-in package is the same synthetic two-band example in a
+    # device-style CSV envelope; it is not an external experimental artifact.
+    package_dir = output / "model_ready_project"
+    package_dir.mkdir(parents=True, exist_ok=True)
+    package_source = package_dir / "external_calibrated.csv"
+    with package_source.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(["Wavelength", "Radiance", "StdUncertainty", "Flag"])
+        writer.writerows(
+            (f"{wavelength:.8f}", f"{value:.12e}", f"{sigma:.12e}", "GOOD")
+            for wavelength, value in zip(spectrum["wavelength_nm"], spectrum["intensity"], strict=True)
+        )
+    package_input = BENCH_ROOT.parent / "model_ready_project"
+    manifest = load_yaml(package_input / "package_manifest.yaml")
+    manifest["source"]["sha256"] = file_sha256(package_source)
+    calibration_file = manifest["calibration_artifact"]["file"]
+    shutil.copyfile(package_input / calibration_file, package_dir / calibration_file)
+    save_yaml(manifest, package_dir / "package_manifest.yaml")
+    print(f"Built minimal two-band fixture candidates in {directory}")
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Generate benchmark fixture candidates for review.")
     ap.add_argument("benchmarks", nargs="*", help="Benchmark directory names under examples/benchmarks")
+    ap.add_argument("--two-band", action="store_true", help="Generate only the minimal two-band candidates.")
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUTPUT)
     args = ap.parse_args()
+    output = args.out.resolve()
+    if output.is_relative_to(BENCH_ROOT.parent):
+        ap.error("Fixture candidates must be written outside examples/.")
+    if args.two_band:
+        if args.benchmarks:
+            ap.error("--two-band cannot be combined with benchmark directory names.")
+        build_two_band(output)
+        return
     for bench in iter_benchmark_dirs(args.benchmarks):
-        build_one(bench)
+        build_one(bench, output / bench.name)
 
 
 if __name__ == "__main__":

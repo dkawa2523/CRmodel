@@ -18,7 +18,13 @@ def load_profile_csv(path: str | Path) -> Dict[str, np.ndarray]:
             val.append(float(row["relative_intensity"]))
     wl_arr = np.asarray(wl, dtype=float)
     val_arr = np.asarray(val, dtype=float)
-    area = np.trapezoid(np.maximum(val_arr, 0.0), wl_arr)
-    if area > 0.0:
-        val_arr = val_arr / area
-    return {"wavelength_nm": wl_arr, "relative_intensity": val_arr}
+    if wl_arr.size < 2 or not np.all(np.isfinite(wl_arr)) or not np.all(np.isfinite(val_arr)):
+        raise ValueError(f"Band profile '{path}' requires at least two finite wavelength/intensity rows.")
+    if np.any(np.diff(wl_arr) <= 0.0):
+        raise ValueError(f"Band profile '{path}' wavelength_nm must be strictly increasing.")
+    if np.any(val_arr < 0.0):
+        raise ValueError(f"Band profile '{path}' relative_intensity must be non-negative.")
+    area = float(np.trapezoid(val_arr, wl_arr))
+    if not np.isfinite(area) or area <= 0.0:
+        raise ValueError(f"Band profile '{path}' must have a positive finite integrated intensity.")
+    return {"wavelength_nm": wl_arr, "relative_intensity": val_arr / area}

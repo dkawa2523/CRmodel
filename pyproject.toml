@@ -5,30 +5,38 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "oescr"
-version = "0.1.0"
-description = "Research scaffold for low-pressure semiconductor OESCR forward and inverse modeling"
+version = "0.1.0rc1"
+description = "Forward and inverse optical emission modeling for low-pressure plasmas"
+readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
   "numpy>=2.0",
   "scipy>=1.13",
   "PyYAML>=6.0",
-  "jsonschema>=4.0"
+  "jsonschema>=4.18",
+  "referencing>=0.28.4"
 ]
 
 [project.optional-dependencies]
 dev = [
-  "cma>=4.5,<5",
+  "build>=1.2",
   "pytest>=8.0",
   "import-linter>=2.15",
   "matplotlib>=3.9",
   "pyrefly>=1.3",
-  "radon>=6.0",
   "ruff>=0.16"
 ]
+
+[project.scripts]
+oescr = "oescr.cli:main"
+
+[tool.setuptools]
+include-package-data = false
 
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["oescr*"]
+exclude = ["oescr.analysis", "oescr.analysis.*"]
 
 
 [tool.setuptools.package-data]
@@ -84,20 +92,4 @@ forbidden_modules = [
   "oescr.forward",
   "oescr.inverse",
   "oescr.analysis"
-]
-
-[[tool.importlinter.contracts]]
-name = "Benchmark data and metrics do not depend on presentation"
-type = "forbidden"
-source_modules = [
-  "oescr.analysis.benchmark_metrics",
-  "oescr.analysis.benchmark_model",
-  "oescr.analysis.benchmark_contract",
-  "oescr.analysis.external_eedf_reference",
-  "oescr.analysis.validation_evidence"
-]
-forbidden_modules = [
-  "oescr.analysis.benchmark_renderers",
-  "oescr.analysis.benchmark_results",
-  "oescr.analysis.benchmark_cli"
 ]

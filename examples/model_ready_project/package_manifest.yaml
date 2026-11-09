@@ -1,0 +1,37 @@
+format: oescr_model_ready_package/v1
+source:
+  file: external_calibrated.csv
+  sha256: bdc29b08cba60921537ca9695ad44c1ec2bb1825874405a2549c75017cfd78bc
+  stage: calibrated
+calibration_artifact:
+  id: synthetic-identity-calibration-1
+  file: calibration_artifact.yaml
+  sha256: c6f7f56c8d3b9340bdc092ce6ac38cafa2df9486752eaaf8a9203d9e9b938169
+spectral_axis:
+  unit: nm
+  wavelength_medium: air
+  sampling: bin_average
+observation:
+  instrument_id: two_band_radiance
+  id: synthetic-two-band-view-0-rep-0
+  prediction_key: chord_0
+  condition_id: synthetic-two-band-condition
+  state_group_id: synthetic-two-band-stationary-a
+  view_id: view-0
+  replicate_id: rep-0
+  output_basis: spectral_radiance_W_m-2_sr-1_nm-1
+  output_unit: W_m-2_sr-1_nm-1
+  calibration_reference: Generated analytic identity calibration for OESCR use-case
+    examples
+  calibration_group_id: synthetic-identity-calibration-1
+columns:
+  wavelength_nm: Wavelength
+  intensity: Radiance
+  sigma: StdUncertainty
+  pixel_status: Flag
+status_map:
+  GOOD: valid
+outputs:
+  spectrum_file: generated/spectrum.csv
+  measurement_file: generated/measurement.yaml
+  provenance_file: generated/provenance.yaml

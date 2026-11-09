@@ -21,6 +21,7 @@ transitions:
 - id: Ar667
   upper: Ar_2p1
   lower: Ar_1s4
+  lower_is_terminal: true
   wavelength_nm: 667.7282
   A_s-1: 2.36e5
   profile:
@@ -29,6 +30,7 @@ transitions:
 - id: Ar750
   upper: Ar_2p1
   lower: Ar_1s2
+  lower_is_terminal: true
   wavelength_nm: 750.3869
   A_s-1: 4.5e7
   profile:
@@ -37,6 +39,7 @@ transitions:
 - id: Ar763
   upper: Ar_2p6
   lower: Ar_1s5
+  lower_is_terminal: true
   wavelength_nm: 763.5106
   A_s-1: 2.44e7
   profile:
@@ -45,6 +48,7 @@ transitions:
 - id: Ar800
   upper: Ar_2p6
   lower: Ar_1s4
+  lower_is_terminal: true
   wavelength_nm: 800.6157
   A_s-1: 4.8e6
   profile:
@@ -53,6 +57,7 @@ transitions:
 - id: Ar922
   upper: Ar_2p6
   lower: Ar_1s2
+  lower_is_terminal: true
   wavelength_nm: 922.4499
   A_s-1: 5.0e6
   profile:

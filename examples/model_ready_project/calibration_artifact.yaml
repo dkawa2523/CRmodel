@@ -1,0 +1,4 @@
+artifact_kind: radiometric_calibration
+reference: Generated analytic identity calibration for OESCR use-case examples
+revision: 1
+note: Synthetic wiring fixture; not an experimental calibration.

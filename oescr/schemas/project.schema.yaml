@@ -1,6 +1,6 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $title: OESCR project manifest
-$type: object
+type: object
 required: [kind, case]
 properties:
   kind:
@@ -12,7 +12,10 @@ properties:
       name: {type: string}
     additionalProperties: false
   case: {type: string}
-  inverse: {type: string}
+  inverse:
+    oneOf:
+      - type: string
+      - type: object
   outputs:
     type: object
     properties:

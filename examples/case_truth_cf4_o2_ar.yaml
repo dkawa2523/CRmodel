@@ -1,5 +1,10 @@
 
-plasma_mode: te
+eedf:
+  kind: te_maxwell
+  zones:
+    - {te_eV: 2.6}
+    - {te_eV: 2.2}
+    - {te_eV: 1.8}
 emission_mode: empirical
 
 gas_mixture:
@@ -19,14 +24,11 @@ geometry:
   mode: axisym_shell
   chamber_radius_m: 0.15
   chamber_height_m: 0.08
-  z_m: 0.035
   chord_r_m: [0.00, 0.02, 0.04, 0.06, 0.08]
   n_shells: 3
 
 plasma_state:
-  te_eedf_kind: maxwell
   ne_shells_m3: [1.8e16, 1.4e16, 1.0e16]
-  te_shells_eV: [2.6, 2.2, 1.8]
   metastables:
     Ar_1s5: [7.0e14, 5.0e14, 3.0e14]
   radicals:
@@ -46,15 +48,8 @@ residuals:
     H2: 0.0
 
 wall:
-  priors:
-    gamma_O:
-      type: loguniform
-      min: 1.0e-5
-      max: 1.0e-1
-    gamma_Ar_meta:
-      type: loguniform
-      min: 1.0e-4
-      max: 1.0e-1
+  model: gamma_thermal
+  thermal_flux_factor: 1.0
   gamma:
     O: 1.0e-3
     Ar: 5.0e-3
@@ -116,9 +111,6 @@ bands:
     fwhm_nm: 8.0
     amplitude_scale: 1.0e-6
     profile_kind: gaussian
-
-diagnostics:
-  window_registry: diagnostics/windows.yaml
 
 instruments:
   - id: uvvis_lowres

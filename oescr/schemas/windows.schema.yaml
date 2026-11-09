@@ -1,6 +1,6 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $title: OESCR diagnostics window registry
-$type: object
+type: object
 required: [windows]
 properties:
   kind:
@@ -17,22 +17,21 @@ properties:
         family: {type: string}
         species: {type: string}
         kind: {type: string}
+        analysis_role: {type: string, enum: [fit, score]}
+        model_coverage: {type: string, enum: [physical, empirical, unmodeled]}
+        evidence_status:
+          type: string
+          enum: [illustrative, literature_anchored, validation_candidate]
+        kernel_id: {type: string, minLength: 1}
+        transition_id: {type: string, minLength: 1}
         center_nm: {type: number}
         half_width_nm: {type: number, exclusiveMinimum: 0}
         max_bin_nm: {type: number, exclusiveMinimum: 0}
-        use_area: {type: boolean}
-        use_peak: {type: boolean}
-        use_window_fit: {type: boolean}
-        window_fit_weight: {type: number, minimum: 0}
-        window_fit_normalization: {type: string, enum: [none, area, peak, l2]}
-        window_fit_local_gain: {type: boolean}
-        area_weight: {type: number, minimum: 0}
-        peak_weight: {type: number, minimum: 0}
-        baseline_mode: {type: string, enum: [none, 'off', disabled, flat, constant, local_linear]}
-        requires_high_res: {type: boolean}
-        enabled: {type: boolean}
-        default_enabled: {type: boolean}
+        baseline_mode: {type: string, enum: [none, constant, local_linear]}
         notes: {type: string}
         reference: {type: string}
+      dependentRequired:
+        kernel_id: [transition_id]
+        transition_id: [kernel_id]
       additionalProperties: false
 additionalProperties: false

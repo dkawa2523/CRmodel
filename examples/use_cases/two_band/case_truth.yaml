@@ -1,4 +1,7 @@
-plasma_mode: te
+eedf:
+  kind: te_maxwell
+  zones:
+    - {te_eV: 3.0}
 emission_mode: physical
 
 gas_mixture:
@@ -20,9 +23,7 @@ geometry:
   n_shells: 1
 
 plasma_state:
-  te_eedf_kind: maxwell
   ne_shells_m3: [3.0e16]
-  te_shells_eV: [3.0]
   radicals:
     Target: [2.0e18]
     Actinometer: [1.0e18]
@@ -51,10 +52,6 @@ bands:
     profile_kind: gaussian
     center_nm: 510.0
     fwhm_nm: 0.6
-
-diagnostics:
-  window_registry: windows.yaml
-  window_names: [target_500, actinometer_510]
 
 instruments:
   - id: two_band_radiance

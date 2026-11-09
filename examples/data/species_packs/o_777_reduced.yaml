@@ -24,6 +24,7 @@ transitions:
   - id: O777
     upper: O_3p5P
     lower: O_3s5S
+    lower_is_terminal: true
     wavelength_nm: 777.417
     A_s-1: 3.2e7
     profile:

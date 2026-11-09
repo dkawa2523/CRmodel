@@ -1,35 +1,38 @@
 # OESCRの理論・実装と数値検証
 
-全32ページ、数式30件、図5点（計算フロー1点・ベンチマーク4組）、参考文献12件。
+2026年11月9日改訂。低圧プラズマの定常衝突放射モデル、波長ビンまでの順解析、観測からの推定を、現行の研究用リリース候補版とその再計算結果に沿って説明します。
 
-OESCRを用いて、プラズマ状態から発光を予測し、複数の観測から温度・密度を推定する方法を論文形式で説明する。背景から方程式、機能群、数値実装、検証結果、実測への展開へと読み進められる構成とした。
+[閲覧用PDF](../../output/pdf/oescr_theory_and_validation_ja.pdf) · [原稿・図表・再計算用ソースの一式](../../output/oescr_paper_bundle.zip)
 
-[閲覧用PDF](../../output/pdf/oescr_theory_and_validation_ja.pdf) / [原稿・図・根拠データの一式](../../output/oescr_paper_bundle.zip)
+## 読む順序
 
-## 本文の構成
+1. [主原稿](manuscript/main.tex)の第1〜5節では、EEDF、速度係数、準位収支、視線と装置応答、逆解析の式を扱います。
+2. 第6節では、入力の準備と繰り返し計算、感度評価の責務を[計算フロー図](figures/computation_flow.pdf)で示します。
+3. 第7節では、解析解、二帯域、共通状態、六カーネルAr、多視線の計算結果を比較します。Ar/Cl₂の回復未達も掲載しています。
+4. 第8節では、公開実測に対する四つの比較と、電子温度・電子密度の定量推定を評価するために必要な参照を整理します。
 
-1. 低圧プラズマ診断における位置づけ
-2. 電子衝突と準位収支
-3. 固有発光から測定スペクトルへの変換
-4. 推定目的、測定誤差、識別可能性
-5. 物理項の改訂と複数ガスへの展開
-6. **機能群の連携、計算フローと数値実装**：固定構造と反復評価、率積分、画素積分、共通校正誤差、最終診断をフロー図と数式で説明
-7. ベンチマークの設定、結果、診断設計への示唆
-8. **実測への展開と拡張課題**：実装済み機能、次の検証段階、計算核の拡張を表で整理
+## 現行版の再計算
 
-本稿の実装・数値は2026年10月27日に保存したソースを対象とする。解析解との比較と生成回復で計算経路を検証し、校正済み実測と独立診断による精度評価を次の科学的作業に位置づける。Ar/Cl₂の回復判定FAILも、観測感度と改善候補を示す結果として掲載した。
+リポジトリまたは配布ZIPのルートから、Python 3.10以上の環境で実行します。ZIPには図表の生成に使ったコードと入力を収録しています。
 
-## 原稿と添付資料
+```bash
+python -m pip install -e ".[dev]"
+python docs/oescr_paper/reproduce/run_benchmarks.py
+python docs/oescr_paper/reproduce/make_benchmark_figures.py
+```
 
-- [主原稿](manuscript/main.tex)：各章を読み込むLaTeXソース。
-- [図](figures/)：ベクトルPDFと確認用PNG。
-- [数値実験の根拠・再現手順](evidence/README.md)：数値表、実行記録、環境、ソースと入力の固定コピー。
-- [参考文献データ](references.bib)：文献12件。本文の参考文献は[組版用ファイル](manuscript/references.tex)を使用する。
+数値実験の標準出力は `.local_outputs/paper_benchmarks_current/` に生成します。この出力先が既にある場合は、両方のコマンドに同じ新しい `--out` を指定します。共通状態ランナーはAr/Cl₂が既存の回復基準を満たさないため終了値1を返します。レポート用ランナーはこの結果を記録し、他のケースを続けます。`data/benchmark_metrics.json` に本文の集計、`data/run_manifest.json` に実行と入力の情報、`data/` のCSV・YAMLに図表の根拠を収録しています。
 
-## 再組版とフロー図
+公開実測の比較は [SPOES](../../examples/validation/yuk_2026_spoes/README.md)、[BOSCH](../../examples/validation/sayyed_2025_bosch_oes/README.md)、[ALEXIS](../../examples/validation/williamson_2026_alexis/README.md)、[Ar CCP](../../examples/validation/tsagkaridis_2025_ar_ccp/README.md) の手順で実行できます。実行コマンドと比較出力は `data/external_comparisons.json` にまとめています。
 
-XeLaTeX互換環境またはTectonicを使用する。`manuscript/`を作業ディレクトリとして `tectonic main.tex` を実行する。このリポジトリでは、`reproduce/build_pdf.ps1 -Compiler <tectonicの実行パス>` が所定のPDF出力先まで生成する。
+## 再組版
 
-日本語・欧文にはYu Mincho、Yu Gothic、Times New Roman、Arial、Consolasを使用する。他の環境では、原稿のフォント指定を利用可能なフォントへ変更する。閲覧用PDFにはフォントとベクトル図を埋め込んでいる。
+Tectonicで閲覧用PDFを再生成します。日本語と欧文の指定フォントはYu Mincho、Yu Gothic、Times New Roman、Arial、Consolasです。
 
-第6章のフロー図は、リポジトリルートから `python docs/oescr_paper/reproduce/make_computation_flow.py` で再生成できる。ベンチマーク図と数値の再計算は[根拠データの説明](evidence/README.md)に従う。
+```powershell
+.\docs\oescr_paper\reproduce\build_pdf.ps1 -Compiler <tectonicの実行パス>
+```
+
+計算フロー図は、ルートから `python docs/oescr_paper/reproduce/make_computation_flow.py` を実行して再生成できます。参考文献は[組版用ファイル](manuscript/references.tex)と[BibTeX](references.bib)で確認できます。
+
+2026年10月27日版の数値と固定ソースは、リポジトリ内の[旧版の資料](evidence/README.md)に記録しています。

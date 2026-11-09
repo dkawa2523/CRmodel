@@ -1,8 +1,12 @@
 include: case_truth.yaml
+eedf:
+  zones:
+    - {te_eV: 3.75}
+    - {te_eV: 3.2}
+    - {te_eV: 2.75}
 
 plasma_state:
   ne_shells_m3: [1.75e16, 1.45e16, 1.05e16]
-  te_shells_eV: [3.75, 3.2, 2.75]
   radicals:
     Ar_plus: [1.2e15, 9.0e14, 6.2e14]
     Cl: [1.4e19, 1.1e19, 7.8e18]

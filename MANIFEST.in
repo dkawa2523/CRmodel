@@ -1,0 +1,14 @@
+include README.md
+recursive-include docs *.md
+prune docs/oescr_paper
+recursive-include scripts *.py
+recursive-include oescr/analysis *.py
+recursive-include tests *.py
+recursive-include examples *.md *.yaml *.csv *.json
+prune examples/runs
+prune examples/forward_output
+prune examples/inverse_output
+prune examples/benchmarks/*/runs
+prune examples/model_ready_project/generated
+prune examples/model_ready_project/run
+global-exclude *.py[cod]

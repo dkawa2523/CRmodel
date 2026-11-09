@@ -1,132 +1,84 @@
-# Developer Guide
+# Developer guide
 
-## How to add a new physics block
+New states, transitions and cross sections normally need only data and YAML.
+[Data extension](extension_workflow.md)
 
-First use the data/configuration checklist in `docs/extension_workflow.md`.
-States, cross sections, transitions, existing band types, instrument
-configurations, and registered EEDF selections do not require a new physics
-block. The steps below apply only when the governing calculation changes.
+## Change the owning calculation
 
-### New EEDF model
+| Change | Owner and implementation boundary |
+|---|---|
+| EEDF equation | Subclass `EEDFPlugin`, provide zone-local schema and `build_pdf`, register in `EEDF_PLUGINS`; select with `eedf.kind/zones` |
+| Atomic process | Declare reactant order and coefficient units in `physics.cr_processes`; reuse its matrix/RHS contribution assembly |
+| Molecular emission/profile | Implement and register the corresponding band plugin with explicit output basis/unit |
+| Instrument response | Implement in `instrument.*`; assemble once in `InstrumentSpec.observe` |
+| Input convenience | Normalize in `io`; keep convenience syntax out of physics kernels |
+| Measurement uncertainty | Reuse `inverse.measurements` masks and whitening for both residuals and fitted corrections |
+| Reporting | Use standard forward/inverse writers; keep rendering outside numerical kernels |
 
-Subclass the public `oescr.api.EEDFPlugin`, define its zone-local
-`config_schema`, implement `build_pdf(spec, energy_eV)`, and register it in
-`EEDF_PLUGINS`. Select it through `case.eedf.kind` with one `zones` entry per
-geometry shell. Do not add a new `plasma_mode` branch; that selector exists only
-for compatibility with existing cases. Add an end-to-end YAML-path test that
-checks normalization and the resulting EEDF diagnostics.
+The linear CR system takes collider densities from external inputs. Each
+population has one owner, either the solved state or a prescribed density.
 
-### New atomic process
+Static states, reactions, profiles and observation structure belong in
+`forward.compiled`; repeated plasma-state evaluation belongs in runtime
+kernels. Intrinsic normalization must not depend on the requested detector
+coverage. Throughput and dimensional calibration act at incident wavelength
+before wavelength mapping and LSF; fixed gain/baseline and bin integration
+follow. Changing output coverage must clip emitted flux rather than renormalize
+what remains.
 
-1. Decide its reactant order, coefficient unit, and whether the current linear
-   steady-state CR representation can express it.
-2. Add its compiled family contract to `oescr.physics.cr_processes` and the
-   case schema; do not add a parallel loop to `cr_atomic`.
-3. Reuse `linear_transfer_contribution` so the matrix, RHS, diagnostics, and
-   state budget stay consistent.
-4. Reject solved-state collider products unless a deliberate nonlinear solver
-   is introduced with its own scope and tests.
-5. Add an analytic unit test for coefficient units, matrix/RHS contribution,
-   and source/loss budget, plus one public-YAML test.
+## Responsibilities for checks
 
-### New molecular band model
+| Owner | Responsibility |
+| --- | --- |
+| YAML schema | File shape, required fields and allowed input forms |
+| Selected plugin | Its own settings and domain |
+| Model and observation preparation | State and process bindings, units, wavelength correspondence and usable residuals |
+| Runtime numerical solver | Valid state inputs and a solvable numerical problem, also on the spectrum-only path |
+| Scientific audit | Quantities that explain the calculated spectrum or fitted state, including coverage, balances and local sensitivity |
+| Regression tests | Analytic values and conservation, actual input failures, and supported execution paths |
+| Source benchmark | Fixed data identity and comparison criteria for its own stated scope |
 
-1. Implement BandEmissionPlugin or BandProfilePlugin.
-2. Declare its output basis and plugin-local schema.
-3. Register it in the appropriate band registry.
-4. If the model needs new external files, describe them in docs/io_spec.md and add an example.
-5. Add a public-YAML test and a unit/conservation test for the emitted quantity.
+Choose one test at the boundary that owns the behavior. For example, check a
+rate against an analytic value, a detector response against an integrated
+spectrum, and a bad observation binding through solver preparation. The
+optional audit shares the calculation's validity checks. A benchmark gate
+belongs with the data and comparator that define it.
 
-### New instrument feature
+## Benchmark and external evidence
 
-1. Put the new feature in `oescr.instrument.*`.
-2. Keep `InstrumentSpec.observe` as the single assembly point for instrument processing.
-3. Avoid leaking instrument-specific logic into the forward solver.
+Use `inverse.reporting.write_fit_result` for named parameters and fitted
+spectra. Reuse those same `SpectralFit` records in analysis. Pure metrics belong
+in `analysis.benchmark_metrics`, and compact CSV/Markdown presentation in
+`analysis.benchmark_renderers`. Do not build a second set of raw/corrected
+spectrum records or duplicate the forward calculation for reporting. A scenario runner should remain a small
+orchestrator, without a separate gallery or result contract for every gas.
 
-## How to keep the code understandable
+Keep external measurements separate from generated truth. Record source,
+calibration, model inputs, and the role of evaluation data with the benchmark.
+The fixture checker verifies pinned CSV contents. The comparator measures
+agreement and reports its scope.
 
-- Prefer explicit dataclasses or small dictionaries over opaque meta-programming.
-- Put convenience syntax in config normalization, not in physics code.
-- Keep model assembly in `forward.model` and inverse orchestration in `inverse.optimize`.
-- Put static preparation in forward.compiled; keep repeated evaluation in
-  runtime kernels.
-- Keep each YAML example small by using `include:`.
+## Local verification
 
-### New numerical diagnostic
+Install development tools with `pip install -e ".[dev]"`. Run focused tests
+for the changed behavior, then the relevant integration checks:
 
-1. Add the raw numerical quantity to the owning physics result dataclass.
-2. Add threshold evaluation and a stable category to `oescr.physics.quality`.
-3. Keep CLI/YAML rendering in `oescr.forward.reporting`.
-4. Add one normal fixture and one deliberately failing fixture; do not repair
-   the numerical problem inside the diagnostic evaluator.
-
-### New benchmark output
-
-Add numerical aggregation to `analysis.benchmark_metrics` or report-data
-assembly to `analysis.benchmark_results`. Shared array records belong in
-`analysis.benchmark_model`; concrete CSV, SVG, HTML, and Markdown serialization
-belongs in `analysis.benchmark_renderers`; argument parsing belongs in
-`analysis.benchmark_cli`. Metrics and shared records must not import any of the
-presentation modules.
-
-### New external validation package
-
-1. Keep measured or digitized data outside `case_truth.yaml`; do not tune a
-   truth case from the same data and call it held out.
-2. Add a `validation.yaml` that records the source, origin, calibration,
-   measurement basis, preprocessing, SHA-256 hashes, model-input closure,
-   evaluation-data use, evaluator version/result contract, metrics, and
-   limitations. External quantitative evidence requires `closed` inputs and
-   `held_out_only` evaluation data.
-3. Put the physical comparator in a focused evaluator. The evidence audit only
-   checks reproducibility and eligibility. Record the evaluator's own SHA-256
-   and update it whenever its implementation changes.
-4. Run `scripts/audit_validation_evidence.py --require-external-quantitative`
-   and add a regression test for both the tolerance boundary and a known
-   failure.
-
-For generated benchmark comparisons, regenerate both summaries after an
-analysis-contract change. Do not add a bypass for unversioned summaries; use
-`--within-run` when the valid question is whether optimization improves the
-current initial case.
-
-### New inverse parameter or line set
-
-1. Add only parameters that are intended to change a named measurement feature.
-2. Run `scripts/summarize_identifiability.py` before optimization and inspect
-   inactive columns, singular directions, rank, and condition number.
-3. Remove parameters that are invisible to the measurement set; do not use a
-   prior or smoothing term to relabel them as observed.
-4. Add a sensitivity/identifiability regression test and rerun the generated
-   benchmark gate after changing the parameter set.
-
-## Using submodels independently
-
-The package now exposes a small public component API:
-
-```python
-from oescr.api import maxwell_energy_pdf, RateCalculator, InstrumentSpec
+```bash
+ruff check oescr tests scripts
+pyrefly check
+lint-imports
+python -m pytest -q
 ```
 
-This is the intended way to reuse parts of the code outside the full forward/inverse workflow.
+Build the wheel and source distribution with `python -m build`. Check the wheel
+from a clean environment outside this checkout with `python -m oescr --help`
+and a maintained project. The wheel contains the numerical library, schemas
+and CLI. The source distribution includes `oescr.analysis`, examples,
+documentation and data preparation scripts. Run those optional tools from
+the source tree, where their examples and fixtures are available.
+Keep local run outputs out of both artifacts.
 
-## Test strategy
-
-The repository combines analytic/invariant tests, public-YAML tests, generated
-end-to-end benchmarks, architecture contracts, and qualification diagnostics.
-For each fitted physics feature, add one analytic or conservation test, one
-public-YAML test, and one sensitivity/identifiability test. Generated recovery
-must remain labeled separately from held-out experimental comparison.
-
-Development priorities and acceptance criteria live in
-docs/development_plan.md; update it whenever a design decision changes scope.
-
-
-## New in this revision
-
-- Structural YAML validation now lives in `oescr.io.schema` and `oescr/schemas/*.yaml`.
-- Semantic validation now lives in `oescr.io.validators`.
-- New physical and instrument extension points are formalized through plugin registries.
-- Prefer adding new model families through a plugin + plugin-local schema instead of adding `if/elif` branches in workflow code.
-
-See also `docs/schema_reference.md` and `docs/plugin_interfaces.md`.
+Add public YAML fields to their schema, cross-field checks to
+`oescr.io.validators`, and plugin-specific checks to the plugin schema. Keep
+plugin kinds open in the enclosing schema so the registry owns selection.
+[Input / output specification](io_spec.md), [Plugin interfaces](plugin_interfaces.md)

@@ -1,126 +1,73 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Tuple
+from collections.abc import Callable
+from dataclasses import dataclass
 
 import numpy as np
+from scipy.optimize import least_squares, lsq_linear
+
+_PREDICTION_ROUNDOFF = 8.0 * np.finfo(float).eps
 
 
-def normalized_wavelength_axis(wavelength_nm: np.ndarray) -> np.ndarray:
-    wl = np.asarray(wavelength_nm, dtype=float)
-    if len(wl) == 0:
-        return np.zeros(0, dtype=float)
-    center = float(np.mean(wl))
-    half_span = max(float(np.ptp(wl)) * 0.5, 1.0e-12)
-    return (wl - center) / half_span
+@dataclass(frozen=True)
+class GainTangent:
+    """Remove a group's free gain and offset directions from weighted signal changes."""
+
+    reference: np.ndarray
+    offset_direction: np.ndarray | None
+    gain_direction: np.ndarray
+    gain_fraction: float
+    prior_fraction: float
+
+    @classmethod
+    def prepare(cls, reference: np.ndarray, offset: np.ndarray | None, gain_prior: float) -> GainTangent:
+        offset_direction = None
+        gain = reference.copy()
+        if offset is not None:
+            offset_direction = offset / np.linalg.norm(offset)
+            gain -= offset_direction * (offset_direction @ gain)
+        gain_norm = float(np.linalg.norm(gain))
+        if gain_norm <= _PREDICTION_ROUNDOFF * np.linalg.norm(reference):
+            return cls(reference, offset_direction, np.zeros_like(reference), 0.0, 0.0)
+        joint_norm = np.hypot(gain_norm, gain_prior)
+        return cls(reference, offset_direction, gain / gain_norm, gain_norm / joint_norm, gain_prior / joint_norm)
+
+    def project_change(self, prediction: np.ndarray) -> tuple[np.ndarray, float]:
+        change = prediction - self.reference
+        if self.offset_direction is not None:
+            change -= self.offset_direction * (self.offset_direction @ change)
+        along_gain = float(self.gain_direction @ change)
+        shape = change - self.gain_direction * along_gain
+        # A finite difference can magnify representational error in otherwise
+        # identical spectra. Compare the shape change to signal precision first.
+        scale = np.linalg.norm(prediction) + np.linalg.norm(self.reference)
+        if np.linalg.norm(shape) <= _PREDICTION_ROUNDOFF * scale:
+            shape.fill(0.0)
+        # In the gain/prior plane the orthogonal direction is (prior, -gain).
+        # Calculate its contribution directly to avoid subtracting large gains.
+        prior_component = self.prior_fraction * along_gain
+        shape += self.gain_direction * (self.prior_fraction * prior_component)
+        return shape, -self.gain_fraction * prior_component
 
 
-def fit_gain_offset(y_meas: np.ndarray, y_pred: np.ndarray, allow_offset: bool = True) -> Tuple[float, float]:
-    if allow_offset:
-        A = np.vstack([y_pred, np.ones_like(y_pred)]).T
-        coef, *_ = np.linalg.lstsq(A, y_meas, rcond=None)
-        gain = max(float(coef[0]), 1.0e-12)
-        offset = float(coef[1])
-        return gain, offset
-    gain = max(float(np.dot(y_meas, y_pred) / max(np.dot(y_pred, y_pred), 1.0e-30)), 1.0e-12)
-    return gain, 0.0
-
-
-def fit_gain_offset_tilt(
-    wavelength_nm: np.ndarray,
-    y_meas: np.ndarray,
-    y_pred: np.ndarray,
-    allow_offset: bool = True,
-    allow_tilt: bool = False,
-) -> Tuple[float, float, float]:
-    if not allow_tilt:
-        gain, offset = fit_gain_offset(y_meas, y_pred, allow_offset=allow_offset)
-        return gain, 0.0, offset
-
-    wl_axis = normalized_wavelength_axis(wavelength_nm)
-    c_gain = np.asarray(y_pred, dtype=float)
-    c_tilt = c_gain * wl_axis
-    if allow_offset:
-        A = np.vstack([c_gain, c_tilt, np.ones_like(c_gain)]).T
-        coef, *_ = np.linalg.lstsq(A, y_meas, rcond=None)
-        gain = max(float(coef[0]), 1.0e-12)
-        tilt = float(coef[1]) / gain
-        offset = float(coef[2])
-        return gain, tilt, offset
-
-    A = np.vstack([c_gain, c_tilt]).T
-    coef, *_ = np.linalg.lstsq(A, y_meas, rcond=None)
-    gain = max(float(coef[0]), 1.0e-12)
-    tilt = float(coef[1]) / gain
-    return gain, tilt, 0.0
-
-
-def apply_gain_offset_tilt(
-    wavelength_nm: np.ndarray,
-    y_pred: np.ndarray,
-    gain: float,
-    tilt: float = 0.0,
-    offset: float = 0.0,
+def fit_nuisance_corrections(
+    residual: Callable[[np.ndarray], np.ndarray],
+    initial: np.ndarray,
+    lower_bounds: np.ndarray,
+    *,
+    linear: bool,
 ) -> np.ndarray:
-    wl_axis = normalized_wavelength_axis(wavelength_nm)
-    return float(gain) * (1.0 + float(tilt) * wl_axis) * np.asarray(y_pred, dtype=float) + float(offset)
+    """Fit corrections against the caller's complete, already-whitened residual."""
 
-
-def fit_gain_offsets_for_instrument(
-    inst_id: str,
-    meas_list: List[Any],
-    pred_by_chord: Dict[str, Dict[str, np.ndarray]],
-    inst_cfg: Dict[str, Any],
-    auto_gain: bool = True,
-    auto_offset: bool = True,
-    auto_gain_tilt: bool = False,
-    gain_scope: str = "chord",
-) -> Dict[str, Dict[str, float]]:
-    _ = inst_id
-    if not auto_gain:
-        gain = float(inst_cfg.get("nuisance", {}).get("gain", 1.0))
-        offset = float(inst_cfg.get("baseline", {}).get("offset", 0.0))
-        tilt = 0.0
-        return {
-            f"chord_{chord_idx}": {"gain": gain, "tilt": tilt, "offset": offset}
-            for chord_idx in range(len(meas_list))
-        }
-
-    if gain_scope == "instrument":
-        meas_concat: List[np.ndarray] = []
-        pred_concat: List[np.ndarray] = []
-        wl_concat: List[np.ndarray] = []
-        for chord_idx, meas in enumerate(meas_list):
-            chord_key = f"chord_{chord_idx}"
-            pred = pred_by_chord[chord_key]
-            pred_y = np.interp(meas.wavelength_nm, pred["wavelength_nm"], pred["intensity"], left=0.0, right=0.0)
-            meas_concat.append(np.asarray(meas.intensity, dtype=float))
-            pred_concat.append(np.asarray(pred_y, dtype=float))
-            wl_concat.append(np.asarray(meas.wavelength_nm, dtype=float))
-        if not meas_concat:
-            return {}
-        gain, tilt, offset = fit_gain_offset_tilt(
-            np.concatenate(wl_concat),
-            np.concatenate(meas_concat),
-            np.concatenate(pred_concat),
-            allow_offset=auto_offset,
-            allow_tilt=auto_gain_tilt,
-        )
-        return {
-            f"chord_{chord_idx}": {"gain": gain, "tilt": tilt, "offset": offset}
-            for chord_idx in range(len(meas_list))
-        }
-
-    out: Dict[str, Dict[str, float]] = {}
-    for chord_idx, meas in enumerate(meas_list):
-        chord_key = f"chord_{chord_idx}"
-        pred = pred_by_chord[chord_key]
-        pred_y = np.interp(meas.wavelength_nm, pred["wavelength_nm"], pred["intensity"], left=0.0, right=0.0)
-        gain, tilt, offset = fit_gain_offset_tilt(
-            np.asarray(meas.wavelength_nm, dtype=float),
-            np.asarray(meas.intensity, dtype=float),
-            pred_y,
-            allow_offset=auto_offset,
-            allow_tilt=auto_gain_tilt,
-        )
-        out[chord_key] = {"gain": gain, "tilt": tilt, "offset": offset}
-    return out
+    if linear:
+        baseline = residual(np.zeros_like(initial))
+        matrix = np.column_stack([residual(direction) - baseline for direction in np.eye(len(initial))])
+        coefficients, *_ = np.linalg.lstsq(matrix, -baseline, rcond=None)
+        if np.all(coefficients >= lower_bounds):
+            return coefficients
+        result = lsq_linear(matrix, -baseline, bounds=(lower_bounds, np.inf), tol=1.0e-12)
+    else:
+        result = least_squares(residual, initial, bounds=(lower_bounds, np.inf), x_scale="jac", max_nfev=100)
+    if not result.success:
+        raise ValueError(f"Nuisance optimization failed: {result.message}")
+    return result.x

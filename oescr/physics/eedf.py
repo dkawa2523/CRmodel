@@ -13,40 +13,47 @@ EEDF_PLUGINS: PluginRegistry["EEDFPlugin"] = PluginRegistry("eedf")
 
 @dataclass(frozen=True)
 class EEDFDiagnostics:
+    energy_range_eV: tuple[float, float]
     normalization: float
     mean_energy_eV: float
     upper_decile_probability: float
-    upper_edge_relative_pdf: float
 
 
 def summarize_eedf(energy_eV: np.ndarray, pdf: np.ndarray) -> EEDFDiagnostics:
     """Return grid-dependent EEDF checks without claiming an unobserved tail."""
 
     normalization = float(np.trapezoid(pdf, energy_eV))
-    mean_energy = float(np.trapezoid(energy_eV * pdf, energy_eV))
-    cutoff = float(energy_eV[0] + 0.9 * (energy_eV[-1] - energy_eV[0]))
-    mask = energy_eV >= cutoff
-    upper_decile = float(np.trapezoid(pdf[mask], energy_eV[mask])) if np.count_nonzero(mask) >= 2 else 0.0
-    peak = max(float(np.max(pdf)), 1.0e-300)
+    left, right = energy_eV[:-1], energy_eV[1:]
+    # Exact first moment of the piecewise-linear density on each interval.
+    mean_energy = float(np.sum((right - left) * (
+        pdf[:-1] * ((2.0 / 3.0) * left + right / 3.0)
+        + pdf[1:] * (left / 3.0 + (2.0 / 3.0) * right)
+    ) / 2.0))
+    lower, upper = float(energy_eV[0]), float(energy_eV[-1])
+    cutoff = lower + 0.9 * (upper - lower)
+    mask = energy_eV > cutoff
+    tail_energy = np.concatenate(([cutoff], energy_eV[mask]))
+    tail_pdf = np.concatenate(([np.interp(cutoff, energy_eV, pdf)], pdf[mask]))
     return EEDFDiagnostics(
+        energy_range_eV=(lower, upper),
         normalization=normalization,
         mean_energy_eV=mean_energy,
-        upper_decile_probability=upper_decile,
-        upper_edge_relative_pdf=float(pdf[-1]) / peak,
+        upper_decile_probability=float(np.trapezoid(tail_pdf, tail_energy)),
     )
 
 
 class EEDFPlugin(PluginBase):
     @abstractmethod
     def build_pdf(self, spec: Mapping[str, Any], energy_eV: np.ndarray) -> np.ndarray:
+        """Return a nonnegative energy-space PDF with unit area on the supplied grid."""
         raise NotImplementedError
 
 
 def _normalize_pdf(energy_eV: np.ndarray, pdf: np.ndarray) -> np.ndarray:
     pdf = np.maximum(pdf, 0.0)
     area = np.trapezoid(pdf, energy_eV)
-    if area <= 0.0:
-        raise ValueError("EEDF normalization failed: non-positive area.")
+    if not 0.0 < area < np.inf:
+        raise ValueError("EEDF normalization requires a finite, positive area.")
     return pdf / area
 
 
@@ -77,13 +84,18 @@ def bi_maxwell_energy_pdf(
 
 
 def tabulated_energy_pdf(energy_eV: np.ndarray, input_energy_eV: np.ndarray, fE: np.ndarray) -> np.ndarray:
-    interp = np.interp(energy_eV, input_energy_eV, fE, left=0.0, right=0.0)
-    return _normalize_pdf(energy_eV, interp)
+    """Evaluate the native normalized density, with zero outside its support.
+
+    The evaluation points do not set the normalization or a quadrature grid.
+    For integration, retain every native knot and both support endpoints.
+    """
+
+    return np.interp(energy_eV, input_energy_eV, _normalize_pdf(input_energy_eV, fE), left=0.0, right=0.0)
 
 
 class _TeMaxwellPlugin(EEDFPlugin):
     kind = "te_maxwell"
-    description = "Thermal Maxwellian derived from te_shells_eV."
+    description = "Thermal Maxwellian derived from the supplied electron temperature."
     config_schema = {
         "type": "object",
         "required": ["kind", "te_eV"],
@@ -94,13 +106,17 @@ class _TeMaxwellPlugin(EEDFPlugin):
         "additionalProperties": False,
     }
 
+    def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
+        if not np.isfinite(float(cfg["te_eV"])):
+            raise ValueError("EEDF te_eV must be finite.")
+
     def build_pdf(self, spec: Mapping[str, Any], energy_eV: np.ndarray) -> np.ndarray:
         return maxwell_energy_pdf(energy_eV, float(spec["te_eV"]))
 
 
-class _TeDruyvesteynPlugin(EEDFPlugin):
+class _TeDruyvesteynPlugin(_TeMaxwellPlugin):
     kind = "te_druyvesteyn"
-    description = "Druyvesteyn-like thermal EEDF derived from te_shells_eV."
+    description = "Druyvesteyn-like thermal EEDF derived from the supplied electron temperature."
     config_schema = {
         "type": "object",
         "required": ["kind", "te_eV"],
@@ -116,6 +132,7 @@ class _TeDruyvesteynPlugin(EEDFPlugin):
 
 
 class _BiMaxwellPlugin(EEDFPlugin):
+    kind = "te_bimaxwell"
     description = "Two-temperature Maxwellian mixture."
     config_schema = {
         "type": "object",
@@ -130,8 +147,17 @@ class _BiMaxwellPlugin(EEDFPlugin):
     }
 
     def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
-        if float(cfg["Th_eV"]) < float(cfg["Tc_eV"]):
+        if not np.isfinite([float(cfg[key]) for key in ("Tc_eV", "Th_eV", "hot_fraction")]).all():
+            raise ValueError(f"Bi-Maxwell plugin '{self.kind}' requires finite parameters.")
+        self._validate_temperature_order(float(cfg["Tc_eV"]), float(cfg["Th_eV"]))
+
+    def _validate_temperature_order(self, cold: float, hot: float) -> None:
+        if hot < cold:
             raise ValueError(f"Bi-Maxwell plugin '{self.kind}' requires Th_eV >= Tc_eV.")
+
+    def validate_parameter_box(self, lower: Mapping[str, Any], upper: Mapping[str, Any]) -> None:
+        super().validate_parameter_box(lower, upper)
+        self._validate_temperature_order(float(upper["Tc_eV"]), float(lower["Th_eV"]))
 
     def build_pdf(self, spec: Mapping[str, Any], energy_eV: np.ndarray) -> np.ndarray:
         return bi_maxwell_energy_pdf(
@@ -142,17 +168,9 @@ class _BiMaxwellPlugin(EEDFPlugin):
         )
 
 
-class _TeBiMaxwellPlugin(_BiMaxwellPlugin):
-    kind = "te_bimaxwell"
-
-
-class _ExplicitBiMaxwellPlugin(_BiMaxwellPlugin):
-    kind = "eedf_bimaxwell"
-
-
 class _TabulatedPlugin(EEDFPlugin):
     kind = "eedf_tabulated"
-    description = "Tabulated EEDF interpolated onto the internal energy grid."
+    description = "Piecewise-linear EEDF on its native energy support."
     config_schema = {
         "type": "object",
         "required": ["kind", "energy_eV", "fE"],
@@ -169,102 +187,90 @@ class _TabulatedPlugin(EEDFPlugin):
         fE = np.asarray(cfg["fE"], dtype=float)
         if len(energy) != len(fE):
             raise ValueError("Tabulated EEDF requires energy_eV and fE arrays of identical length.")
-        if np.any(np.diff(energy) <= 0.0):
-            raise ValueError("Tabulated EEDF energy_eV must be strictly increasing.")
+        if not np.isfinite(energy).all() or not np.isfinite(fE).all() or np.any(np.diff(energy) <= 0.0):
+            raise ValueError("Tabulated EEDF requires finite values and strictly increasing energy_eV.")
+        if not np.any(fE > 0.0):
+            raise ValueError("EEDF normalization requires a finite, positive area.")
 
     def build_pdf(self, spec: Mapping[str, Any], energy_eV: np.ndarray) -> np.ndarray:
-        return tabulated_energy_pdf(
-            energy_eV,
-            np.asarray(spec["energy_eV"], dtype=float),
-            np.asarray(spec["fE"], dtype=float),
-        )
+        native = np.asarray(spec["energy_eV"], dtype=float)
+        if (
+            energy_eV.ndim != 1
+            or energy_eV.size < 2
+            or energy_eV[0] != native[0]
+            or energy_eV[-1] != native[-1]
+            or np.any(np.diff(energy_eV) <= 0.0)
+            or not np.isin(native, energy_eV).all()
+        ):
+            raise ValueError("Tabulated EEDF integration grid must contain all native knots and match their support.")
+        return tabulated_energy_pdf(energy_eV, native, np.asarray(spec["fE"], dtype=float))
 
 
 EEDF_PLUGINS.register(_TeMaxwellPlugin())
 EEDF_PLUGINS.register(_TeDruyvesteynPlugin())
-EEDF_PLUGINS.register(_TeBiMaxwellPlugin())
-EEDF_PLUGINS.register(_ExplicitBiMaxwellPlugin())
+EEDF_PLUGINS.register(_BiMaxwellPlugin())
 EEDF_PLUGINS.register(_TabulatedPlugin())
+
+
+def validate_energy_grid_limits(grid: Mapping[str, Any]) -> tuple[float, float]:
+    """Resolve and validate energy endpoints without allocating a grid."""
+    emin = float(grid.get("min_eV", 0.0))
+    emax = float(grid.get("max_eV", 50.0))
+    if not 0.0 <= emin < emax < np.inf:
+        raise ValueError("EEDF energy grid requires finite, increasing bounds in non-negative eV.")
+    return emin, emax
 
 
 def build_energy_grid(cfg: Dict[str, Any]) -> np.ndarray:
     eg = cfg.get("energy_grid", {})
-    emin = float(eg.get("min_eV", 0.0))
-    emax = float(eg.get("max_eV", 50.0))
+    emin, emax = validate_energy_grid_limits(eg)
     npts = int(eg.get("n_points", 800))
     return np.linspace(emin, emax, npts)
+
+
+def tabulated_eedf_grids(cfg: Mapping[str, Any]) -> tuple[tuple[float, ...], ...] | None:
+    """Return the native tabulated axes that form part of the compiled rate plan."""
+
+    envelope = cfg["eedf"]
+    if envelope["kind"] != "eedf_tabulated":
+        return None
+    try:
+        return tuple(tuple(float(energy) for energy in zone["energy_eV"]) for zone in envelope["zones"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        # A malformed runtime override is incompatible and goes through full case validation.
+        return None
 
 
 def eedf_model_kind(cfg: Mapping[str, Any]) -> str:
     """Return the selected EEDF plugin kind for capability checks and reports."""
 
-    envelope = cfg.get("eedf")
-    if isinstance(envelope, Mapping):
-        return str(envelope["kind"])
-
-    mode = str(cfg.get("plasma_mode", "te"))
-    if mode == "te":
-        te_kind = str(cfg.get("plasma_state", {}).get("te_eedf_kind", "maxwell"))
-        return {
-            "maxwell": "te_maxwell",
-            "druyvesteyn": "te_druyvesteyn",
-            "bi_maxwell": "te_bimaxwell",
-        }.get(te_kind, te_kind)
-    return mode
+    return str(cfg["eedf"]["kind"])
 
 
 def resolve_eedf_plugin_spec(cfg: Mapping[str, Any], zone_idx: int) -> Dict[str, Any]:
-    envelope = cfg.get("eedf")
-    if isinstance(envelope, Mapping):
-        zones = envelope.get("zones", [])
-        zone = zones[zone_idx]
-        if not isinstance(zone, Mapping):
-            raise ValueError(f"eedf.zones[{zone_idx}] must be a mapping.")
-        return {"kind": str(envelope["kind"]), **dict(zone)}
-
-    mode = cfg.get("plasma_mode", "te")
-    plasma_state = cfg.get("plasma_state", {})
-
-    if mode == "te":
-        te_kind = plasma_state.get("te_eedf_kind", "maxwell")
-        te = float(plasma_state["te_shells_eV"][zone_idx])
-        if te_kind == "maxwell":
-            return {"kind": "te_maxwell", "te_eV": te}
-        if te_kind == "druyvesteyn":
-            return {"kind": "te_druyvesteyn", "te_eV": te}
-        if te_kind == "bi_maxwell":
-            bm = plasma_state["te_bimaxwell_shells"]
-            z = bm[zone_idx]
-            return {
-                "kind": "te_bimaxwell",
-                "Tc_eV": float(z["Tc_eV"]),
-                "Th_eV": float(z["Th_eV"]),
-                "hot_fraction": float(z["hot_fraction"]),
-            }
-        raise ValueError(f"Unsupported te_eedf_kind: {te_kind}")
-
-    if mode == "eedf_bimaxwell":
-        z = plasma_state["eedf_bimaxwell_shells"][zone_idx]
-        return {
-            "kind": "eedf_bimaxwell",
-            "Tc_eV": float(z["Tc_eV"]),
-            "Th_eV": float(z["Th_eV"]),
-            "hot_fraction": float(z["hot_fraction"]),
-        }
-
-    if mode == "eedf_tabulated":
-        z = plasma_state["eedf_tabulated_shells"][zone_idx]
-        return {
-            "kind": "eedf_tabulated",
-            "energy_eV": list(z["energy_eV"]),
-            "fE": list(z["fE"]),
-        }
-
-    raise ValueError(f"Unsupported plasma_mode: {mode}")
+    envelope = cfg["eedf"]
+    zone = envelope["zones"][zone_idx]
+    if not isinstance(zone, Mapping):
+        raise ValueError(f"eedf.zones[{zone_idx}] must be a mapping.")
+    if "kind" in zone:
+        raise ValueError(f"eedf.zones[{zone_idx}] must not define kind; select the model once in eedf.kind.")
+    return {**zone, "kind": str(envelope["kind"])}
 
 
-def build_eedf_for_zone(cfg: Mapping[str, Any], zone_idx: int, energy_eV: np.ndarray) -> np.ndarray:
-    spec = resolve_eedf_plugin_spec(cfg, zone_idx)
-    plugin = EEDF_PLUGINS.get(str(spec["kind"]))
+def build_eedf_for_zone(
+    cfg: Mapping[str, Any], zone_idx: int, energy_eV: np.ndarray, *, plugin: EEDFPlugin | None = None,
+) -> np.ndarray:
+    try:
+        spec = resolve_eedf_plugin_spec(cfg, zone_idx)
+    except (IndexError, KeyError, TypeError) as exc:
+        raise ValueError(f"EEDF configuration has no valid entry for zone {zone_idx}.") from exc
+    if plugin is None:
+        plugin = EEDF_PLUGINS.get(str(spec["kind"]))
     plugin.validate_config(spec)
-    return plugin.build_pdf(spec, energy_eV)
+    pdf = np.asarray(plugin.build_pdf(spec, energy_eV), dtype=float)
+    if pdf.shape != energy_eV.shape or not np.all(np.isfinite(pdf) & (pdf >= 0.0)) or not np.any(pdf > 0.0):
+        raise ValueError(f"EEDF '{plugin.kind}' must provide a finite, non-negative PDF on the energy grid.")
+    area = float(np.trapezoid(pdf, energy_eV))
+    if not np.isclose(area, 1.0, rtol=1.0e-7, atol=0.0):
+        raise ValueError(f"EEDF '{plugin.kind}' PDF must integrate to one on the energy grid (got {area:g}).")
+    return pdf

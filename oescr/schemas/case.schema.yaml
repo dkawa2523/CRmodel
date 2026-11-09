@@ -1,6 +1,48 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $title: OESCR case configuration
-$type: object
+type: object
+$defs:
+  emission_kernel:
+    type: object
+    required: [id, upper_state, process_ids, transition_ids, pathway, evidence]
+    properties:
+      id: {type: string, minLength: 1}
+      upper_state: {type: string, minLength: 1}
+      process_ids:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+      transition_ids:
+        type: array
+        minItems: 1
+        uniqueItems: true
+        items: {type: string, minLength: 1}
+      pathway:
+        type: string
+        enum: [direct_ground, metastable_stepwise, cascade_effective, dissociative]
+      evidence:
+        type: object
+        required: [status, reference, limitations]
+        properties:
+          status:
+            type: string
+            enum: [illustrative, literature_anchored, validation_candidate]
+          reference: {type: string, minLength: 1}
+          limitations:
+            type: array
+            items: {type: string}
+          process_artifacts:
+            type: array
+            items:
+              type: object
+              required: [process_id, sha256]
+              properties:
+                process_id: {type: string, minLength: 1}
+                sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
+              additionalProperties: false
+        additionalProperties: false
+    additionalProperties: false
 required:
   - gas_mixture
   - geometry
@@ -8,9 +50,7 @@ required:
   - states
   - reactions
   - instruments
-anyOf:
-  - required: [plasma_mode]
-  - required: [eedf]
+  - eedf
 properties:
   kind:
     type: string
@@ -29,14 +69,12 @@ properties:
         states: {type: array}
         reactions: {type: array}
         transitions: {type: array}
-        quenching: {type: array}
-        losses: {type: array}
+        emission_kernels:
+          type: array
+          items: {$ref: '#/$defs/emission_kernel'}
         bands: {type: array}
         metadata: {type: object}
       additionalProperties: false
-  plasma_mode:
-    type: string
-    enum: [te, eedf_bimaxwell, eedf_tabulated]
   eedf:
     type: object
     required: [kind, zones]
@@ -45,13 +83,15 @@ properties:
       zones:
         type: array
         minItems: 1
-        items: {type: object}
+        items:
+          type: object
+          not: {required: [kind]}
     additionalProperties: false
   gas_mixture:
     type: object
     required: [total_pressure_Pa, gas_temperature_K, fractions]
     properties:
-      total_pressure_Pa: {type: number}
+      total_pressure_Pa: {type: number, minimum: 0}
       gas_temperature_K: {type: number, exclusiveMinimum: 0}
       fractions:
         type: object
@@ -78,7 +118,6 @@ properties:
         type: string
       chamber_radius_m: {type: number, exclusiveMinimum: 0}
       chamber_height_m: {type: number, exclusiveMinimum: 0}
-      z_m: {type: number}
       chord_r_m:
         type: array
         items: {type: number, minimum: 0}
@@ -90,6 +129,7 @@ properties:
         items: {type: number}
       n_shells: {type: integer, minimum: 1}
       weights_file: {type: string}
+      weights_unit: {enum: [m, dimensionless]}
       weights_matrix:
         type: array
         items:
@@ -99,50 +139,9 @@ properties:
   plasma_state:
     type: object
     properties:
-      te_eedf_kind:
-        type: string
-        enum: [maxwell, druyvesteyn, bi_maxwell]
       ne_shells_m3:
         type: array
         items: {type: number, minimum: 0}
-      te_shells_eV:
-        type: array
-        items: {type: number, exclusiveMinimum: 0}
-      te_bimaxwell_shells:
-        type: array
-        items:
-          type: object
-          required: [Tc_eV, Th_eV, hot_fraction]
-          properties:
-            Tc_eV: {type: number, exclusiveMinimum: 0}
-            Th_eV: {type: number, exclusiveMinimum: 0}
-            hot_fraction: {type: number, minimum: 0, maximum: 1}
-          additionalProperties: false
-      eedf_bimaxwell_shells:
-        type: array
-        items:
-          type: object
-          required: [Tc_eV, Th_eV, hot_fraction]
-          properties:
-            Tc_eV: {type: number, exclusiveMinimum: 0}
-            Th_eV: {type: number, exclusiveMinimum: 0}
-            hot_fraction: {type: number, minimum: 0, maximum: 1}
-          additionalProperties: false
-      eedf_tabulated_shells:
-        type: array
-        items:
-          type: object
-          required: [energy_eV, fE]
-          properties:
-            energy_eV:
-              type: array
-              items: {type: number, minimum: 0}
-              minItems: 2
-            fE:
-              type: array
-              items: {type: number, minimum: 0}
-              minItems: 2
-          additionalProperties: false
       metastables:
         type: object
         additionalProperties:
@@ -157,7 +156,7 @@ properties:
   residuals:
     type: object
     properties:
-      mode: {type: string, enum: ['off', custom, typical_high_vacuum]}
+      mode: {type: string, enum: ['off', custom]}
       species_density_m3:
         type: object
         additionalProperties:
@@ -168,6 +167,7 @@ properties:
     additionalProperties: false
   wall:
     type: object
+    required: [model]
     properties:
       model: {type: string}
       characteristic_length_m: {type: number, exclusiveMinimum: 0}
@@ -176,16 +176,6 @@ properties:
       gamma:
         type: object
         additionalProperties: {type: number, minimum: 0, maximum: 1}
-      priors:
-        type: object
-        additionalProperties:
-          type: object
-          required: [type, min, max]
-          properties:
-            type: {type: string}
-            min: {type: number, exclusiveMinimum: 0}
-            max: {type: number, exclusiveMinimum: 0}
-          additionalProperties: true
     additionalProperties: true
   states:
     type: array
@@ -241,7 +231,8 @@ properties:
         id: {type: string}
         upper: {type: string}
         lower: {type: string}
-        wavelength_nm: {type: number}
+        lower_is_terminal: {type: boolean}
+        wavelength_nm: {type: number, exclusiveMinimum: 0}
         A_s-1: {type: number, minimum: 0}
         profile:
           type: object
@@ -251,33 +242,17 @@ properties:
           additionalProperties: false
         trapping:
           type: object
+          required: [kind]
           properties:
             kind: {type: string}
-            model: {type: string}
             shape: {type: string}
             tau0: {type: number, minimum: 0}
             beta_override: {type: number, minimum: 0, maximum: 1}
           additionalProperties: true
       additionalProperties: false
-  quenching:
+  emission_kernels:
     type: array
-    items:
-      type: object
-      required: [state, collider, rate_coefficient_m3_s]
-      properties:
-        state: {type: string}
-        collider: {type: string}
-        rate_coefficient_m3_s: {type: number, minimum: 0}
-      additionalProperties: false
-  losses:
-    type: array
-    items:
-      type: object
-      required: [state, rate_coefficient_s-1]
-      properties:
-        state: {type: string}
-        rate_coefficient_s-1: {type: number, minimum: 0}
-      additionalProperties: false
+    items: {$ref: '#/$defs/emission_kernel'}
   bands:
     type: array
     items:
@@ -310,55 +285,6 @@ properties:
         profile_kind: {type: string}
         profile_file: {type: string}
       additionalProperties: true
-  diagnostics:
-    type: object
-    properties:
-      window_registry: {type: [string, 'null']}
-      window_names:
-        type: array
-        items: {type: string}
-      window_families:
-        type: array
-        items: {type: string}
-      exclude_window_names:
-        type: array
-        items: {type: string}
-      include_disabled_windows: {type: boolean}
-      quality:
-        type: object
-        properties:
-          enabled: {type: boolean}
-          on_error: {type: string, enum: [raise, report]}
-          thresholds:
-            type: object
-            properties:
-              cr_condition_warn_above: {type: number, minimum: 0}
-              cr_condition_error_above: {type: number, minimum: 0}
-              cr_residual_warn_above: {type: number, minimum: 0}
-              cr_residual_error_above: {type: number, minimum: 0}
-              negative_population_fraction_warn_above: {type: number, minimum: 0}
-              negative_population_fraction_error_above: {type: number, minimum: 0}
-              eedf_upper_decile_warn_above: {type: number, minimum: 0, maximum: 1}
-              eedf_upper_decile_error_above: {type: number, minimum: 0, maximum: 1}
-              eedf_edge_relative_warn_above: {type: number, minimum: 0, maximum: 1}
-              eedf_edge_relative_error_above: {type: number, minimum: 0, maximum: 1}
-              cross_section_coverage_warn_below: {type: number, minimum: 0, maximum: 1}
-              cross_section_coverage_error_below: {type: number, minimum: 0, maximum: 1}
-            additionalProperties: false
-        additionalProperties: false
-      convergence:
-        type: object
-        properties:
-          enabled: {type: boolean}
-          energy_grid_factor: {type: integer, minimum: 2}
-          wavelength_grid_factor: {type: integer, minimum: 2}
-          warn_relative_above: {type: number, minimum: 0}
-          error_relative_above: {type: number, minimum: 0}
-        additionalProperties: false
-    additionalProperties: false
-  benchmark_anchor:
-    type: object
-    additionalProperties: true
   metadata:
     type: object
     additionalProperties: true
@@ -373,86 +299,6 @@ properties:
             id: {type: string}
             yaml_file: {type: string}
           additionalProperties: false
-        - type: object
-          properties:
-            kind:
-              type: string
-              enum: [oescr_instrument]
-            id: {type: string}
-            wavelength_grid_nm:
-              type: array
-              items: {type: number}
-              minItems: 2
-            wavelength_min_nm: {type: number}
-            wavelength_max_nm: {type: number}
-            bin_nm: {type: number, exclusiveMinimum: 0}
-            throughput:
-              oneOf:
-                - type: number
-                  minimum: 0
-                - type: object
-                  properties:
-                    kind: {type: string}
-                    value: {type: number, minimum: 0}
-                    wavelength_nm:
-                      type: array
-                      items: {type: number}
-                      minItems: 2
-                    value_array:
-                      type: array
-                      items: {type: number, minimum: 0}
-                      minItems: 2
-                    value:
-                      type: array
-                      items: {type: number, minimum: 0}
-                      minItems: 2
-                  additionalProperties: true
-            lsf:
-              type: object
-              properties:
-                kind: {type: string}
-                fwhm_nm: {type: number, exclusiveMinimum: 0}
-                fwhm_g_nm: {type: number, exclusiveMinimum: 0}
-                fwhm_l_nm: {type: number, exclusiveMinimum: 0}
-              additionalProperties: true
-            baseline:
-              type: object
-              properties:
-                kind: {type: string}
-                offset: {type: number}
-                coefficients:
-                  type: array
-                  items: {type: number}
-                  minItems: 1
-              additionalProperties: true
-            nuisance:
-              type: object
-              properties:
-                gain: {type: number, exclusiveMinimum: 0}
-                wavelength_shift_nm: {type: number}
-              additionalProperties: false
-            calibration:
-              type: object
-              required: [kind, absolute, input_basis, output_unit]
-              properties:
-                kind:
-                  type: string
-                  enum: [spectral_radiance, collected_spectral_power, photoelectron_spectrum]
-                absolute: {type: boolean}
-                input_basis: {type: string, enum: [spectral_radiance]}
-                output_unit:
-                  type: string
-                  enum: [W_m-2_sr-1_nm-1, W_nm-1, photoelectron_nm-1]
-                reference: {type: string}
-                collection_area_m2: {type: number, exclusiveMinimum: 0}
-                collection_solid_angle_sr: {type: number, exclusiveMinimum: 0}
-                viewing_factor: {type: number, exclusiveMinimum: 0, maximum: 1}
-                integration_time_s: {type: number, exclusiveMinimum: 0}
-                quantum_efficiency: {type: number, minimum: 0, maximum: 1}
-                relative_standard_uncertainty: {type: number, minimum: 0}
-              additionalProperties: false
-          additionalProperties: false
-          anyOf:
-            - required: [wavelength_grid_nm]
-            - required: [wavelength_min_nm, wavelength_max_nm, bin_nm]
+        - required: [id]
+          $ref: "urn:oescr:schema:instrument"
 additionalProperties: false

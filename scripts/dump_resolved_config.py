@@ -9,7 +9,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import argparse
 
 from oescr.io.normalize import normalize_case_config, normalize_inverse_config
-from oescr.io.yaml_loader import load_yaml, save_yaml
+from oescr.io.schema import validate_document
+from oescr.io.yaml_loader import load_yaml, rebase_config_paths, save_yaml
 
 
 def main() -> None:
@@ -20,15 +21,17 @@ def main() -> None:
     args = ap.parse_args()
 
     out_dir = Path(args.out)
-    out_dir.mkdir(parents=True, exist_ok=True)
-
     case_cfg = normalize_case_config(load_yaml(args.case_yaml))
-    save_yaml(case_cfg, out_dir / 'case_resolved.yaml')
-
+    exports = {"case_resolved.yaml": rebase_config_paths(case_cfg, out_dir)}
     if args.inverse_yaml:
-        inv_cfg = normalize_inverse_config(case_cfg, load_yaml(args.inverse_yaml))
-        save_yaml(inv_cfg, out_dir / 'inverse_resolved.yaml')
+        inverse = load_yaml(args.inverse_yaml)
+        validate_document(inverse, "inverse")
+        inverse = normalize_inverse_config(case_cfg, inverse)
+        exports["inverse_resolved.yaml"] = rebase_config_paths(inverse, out_dir)
 
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for name, config in exports.items():
+        save_yaml(config, out_dir / name)
     print(f"Resolved configuration written to: {out_dir}")
 
 

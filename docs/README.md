@@ -1,27 +1,23 @@
-# Documentation index
+# 文書索引
 
-[論文形式の解説・PDF・再現データ](oescr_paper/README.md)は、2026年10月27日の実装を固定し、背景、方程式、近似、計算フロー、拡張方法とベンチマークをまとめた資料です。
+## 利用する
 
-- `architecture.md` — code structure and module boundaries
-- `capability_matrix.md` — supported workflows, units, prerequisites, and unsupported claims
-- `compatibility_policy.md` — retained adapters, owners, canonical targets, and removal conditions
-- `configuration_guide.md` — YAML organization, `include`, `project.yaml`, parameter groups
-- `physics_models.md` — physical content and approximations
-- `numerics_and_inverse.md` — numerical methods and inverse strategy
-- `io_spec.md` — input/output specification
-- `schema_reference.md` — structural and semantic validation contracts
-- `plugin_interfaces.md` — plugin protocols and registry contracts
-- `developer_guide.md` — extension and maintenance guidance
-- `extension_workflow.md` — exact edit points for species data and plugins
-- `scientific_validation.md` — analytic, generated, and external evidence boundaries
-- `multi_spectrum_benchmark_plan.md` — literature-backed, prioritized expansion from single-condition fixtures to multi-gas, multi-condition spectra and external-tool physics benchmarks
-- `common_state_benchmark.md` — executed Ar/O2 and Ar/Cl2 multi-spectrum recovery of one shared `Te`, `ne`, and Maxwellian EEDF, with DE+LSQ/CMA-ES agreement and explicit same-model limits
-- `physical_validation_report.md` — detailed problem statements, datasets, methods, results, and discussion for every scientific validation study
-- `model_methods_and_validation.md` — equation-level description of every OESCR model, inverse method, evaluation-critical function, evidence boundary, and literature source
-- `figure_interpretation_guide.md` — distinction between validation and optimization figures, panel-by-panel interpretation, and the limits of the current initialization benchmark
-- `optimization_robustness_benchmark.md` — prior-free distant-initialization, multi-seed, held-out-chord benchmark; current NF3/Ar and Cl2/Ar failures and their design consequences
-- `robustness-figures/*.png` — report-ready held-out spectra, parameter recovery, actual Loss histories, and versioned acceptance metrics
-- `validation_figures.html` — responsive interactive figures for the scientific validation report
-- `validation-figures/*.png` — static report-ready validation figures with axes, ticks, legends, and annotations
-- `development_plan.md` — authoritative priorities and completed decisions
-- `v1_readiness_review.md` — current release decision, verification, and remaining gate
+- Project、観測、推定対象の設定は[設定ガイド](configuration_guide.md)
+- 用途別の必要入力と適用範囲は[適用範囲](capability_matrix.md)
+- CSV、YAML、出力の形式は[入出力仕様](io_spec.md)
+
+## 理解・改良する
+
+- モジュールの責務とデータの流れは[アーキテクチャ](architecture.md)
+- 物理式と近似は[物理モデル](physics_models.md)
+- 数値計算と逆解析は[数値計算](numerics_and_inverse.md)
+- 実装と確認の方針は[開発ガイド](developer_guide.md)
+- 物理データの追加は[データ拡張](extension_workflow.md)
+- 計算手法の追加は[プラグイン仕様](plugin_interfaces.md)
+
+## 検証結果を読む
+
+- 解析解、生成データ、実測データの比較は[検証状況](scientific_validation.md)
+- Ar/O₂とAr/Cl₂の共有状態の数値確認は[共通状態ベンチマーク](common_state_benchmark.md)
+
+[理論・実装と数値検証のレポート](oescr_paper/README.md)に、現行版の原稿、PDF、図表の根拠と再実行手順をまとめています。

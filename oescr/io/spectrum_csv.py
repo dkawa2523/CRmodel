@@ -20,7 +20,7 @@ def write_spectrum_csv(
     with output.open("w", encoding="utf-8", newline="") as stream:
         for key, value in (metadata or {}).items():
             stream.write(f"# {key}: {value}\n")
-        writer = csv.writer(stream)
+        writer = csv.writer(stream, lineterminator="\n")
         writer.writerow(["wavelength_nm", "intensity"])
         for wavelength, value in zip(wavelength_nm, intensity, strict=True):
             writer.writerow([f"{float(wavelength):.{wavelength_digits}f}", f"{float(value):.12e}"])

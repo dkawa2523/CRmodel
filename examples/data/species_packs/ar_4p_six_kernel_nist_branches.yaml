@@ -1,0 +1,46 @@
+format: oescr_atomic_branch_artifact/v1
+source:
+  database: NIST Atomic Spectra Database
+  version: 5.12
+  doi: 10.18434/T4W30F
+  retrieved: 2026-10-04
+  spectrum: Ar I
+  wavelength_medium: air
+  query_range_nm: [600.0, 1200.0]
+  selection: all classified 4p-to-4s branches for the six declared upper states
+upper_states:
+  - id: Ar_2p10
+    energy_eV: 12.90701530
+    branches:
+      - {id: Ar_2p10_912, lower: Ar_1s5, wavelength_nm: 912.2967, A_s-1: 1.89e7}
+      - {id: Ar_2p10_965, lower: Ar_1s4, wavelength_nm: 965.7786, A_s-1: 5.4e6}
+      - {id: Ar_2p10_1047, lower: Ar_1s3, wavelength_nm: 1047.0054, A_s-1: 9.8e5}
+      - {id: Ar_2p10_1148, lower: Ar_1s2, wavelength_nm: 1148.8109, A_s-1: 1.9e5}
+  - id: Ar_2p9
+    energy_eV: 13.07571571
+    branches:
+      - {id: Ar_2p9_811, lower: Ar_1s5, wavelength_nm: 811.5311, A_s-1: 3.3e7}
+  - id: Ar_2p8
+    energy_eV: 13.09487256
+    branches:
+      - {id: Ar_2p8_801, lower: Ar_1s5, wavelength_nm: 801.4786, A_s-1: 9.3e6}
+      - {id: Ar_2p8_842, lower: Ar_1s4, wavelength_nm: 842.4648, A_s-1: 2.15e7}
+      - {id: Ar_2p8_978, lower: Ar_1s2, wavelength_nm: 978.4503, A_s-1: 1.47e6}
+  - id: Ar_2p7
+    energy_eV: 13.15314387
+    branches:
+      - {id: Ar_2p7_772, lower: Ar_1s5, wavelength_nm: 772.3761, A_s-1: 5.2e6}
+      - {id: Ar_2p7_810, lower: Ar_1s4, wavelength_nm: 810.3693, A_s-1: 2.50e7}
+      - {id: Ar_2p7_866, lower: Ar_1s3, wavelength_nm: 866.7944, A_s-1: 2.43e6}
+      - {id: Ar_2p7_935, lower: Ar_1s2, wavelength_nm: 935.4220, A_s-1: 1.06e6}
+  - id: Ar_2p6
+    energy_eV: 13.17177770
+    branches:
+      - {id: Ar_2p6_763, lower: Ar_1s5, wavelength_nm: 763.5106, A_s-1: 2.45e7}
+      - {id: Ar_2p6_800, lower: Ar_1s4, wavelength_nm: 800.6157, A_s-1: 4.9e6}
+      - {id: Ar_2p6_922, lower: Ar_1s2, wavelength_nm: 922.4499, A_s-1: 5.0e6}
+  - id: Ar_2p1
+    energy_eV: 13.47988682
+    branches:
+      - {id: Ar_2p1_667, lower: Ar_1s4, wavelength_nm: 667.7282, A_s-1: 2.36e5}
+      - {id: Ar_2p1_750, lower: Ar_1s2, wavelength_nm: 750.3869, A_s-1: 4.5e7}

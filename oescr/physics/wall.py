@@ -45,16 +45,6 @@ def resolve_gamma(wall_cfg: Mapping[str, Any], state_id: str, species: str) -> f
         return float(gamma_map[state_id])
     if species in gamma_map:
         return float(gamma_map[species])
-    pri = wall_cfg.get("priors", {})
-    if f"gamma_{state_id}" in pri:
-        item = pri[f"gamma_{state_id}"]
-        return float(np.sqrt(float(item["min"]) * float(item["max"])))
-    if f"gamma_{species}" in pri:
-        item = pri[f"gamma_{species}"]
-        return float(np.sqrt(float(item["min"]) * float(item["max"])))
-    if f"gamma_{species}_eff" in pri:
-        item = pri[f"gamma_{species}_eff"]
-        return float(np.sqrt(float(item["min"]) * float(item["max"])))
     return float(wall_cfg.get("gamma_default", 0.0))
 
 
@@ -64,7 +54,7 @@ class _NoWallLossPlugin(WallLossPlugin):
     config_schema = {
         "type": "object",
         "properties": {"model": {"enum": ["none"]}},
-        "additionalProperties": True,
+        "additionalProperties": False,
     }
 
     def loss_rate(
@@ -89,17 +79,10 @@ class _GammaThermalWallLossPlugin(WallLossPlugin):
             "characteristic_length_m": {"type": "number", "exclusiveMinimum": 0},
             "gamma_default": {"type": "number", "minimum": 0, "maximum": 1},
             "gamma": {"type": "object"},
-            "priors": {"type": "object"},
             "thermal_flux_factor": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
         },
-        "additionalProperties": True,
+        "additionalProperties": False,
     }
-
-    def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
-        priors = cfg.get("priors", {})
-        for name, item in priors.items():
-            if float(item["min"]) >= float(item["max"]):
-                raise ValueError(f"Wall prior '{name}' requires min < max.")
 
     def loss_rate(
         self,
@@ -129,9 +112,7 @@ WALL_LOSS_PLUGINS.register(_GammaThermalWallLossPlugin())
 
 
 def resolve_wall_model_kind(wall_cfg: Mapping[str, Any]) -> str:
-    if not wall_cfg:
-        return "none"
-    return str(wall_cfg.get("model", "gamma_thermal"))
+    return str(wall_cfg.get("model", "none"))
 
 
 def effective_wall_loss_rate_s(

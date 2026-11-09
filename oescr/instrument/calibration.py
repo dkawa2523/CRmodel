@@ -1,4 +1,4 @@
-"""Dimensional transforms from chord spectral radiance to instrument output."""
+"""Dimensional transforms for predicted chord radiance and instrument signal."""
 
 from __future__ import annotations
 
@@ -46,8 +46,8 @@ def _collection_terms(calibration: Mapping[str, Any], kind: str) -> tuple[float,
     solid_angle = float(calibration.get("collection_solid_angle_sr", 1.0))
     viewing_factor = float(calibration.get("viewing_factor", 1.0))
     if kind != "spectral_radiance":
-        if "collection_area_m2" not in calibration or area <= 0.0:
-            raise ValueError(f"Calibration kind '{kind}' requires collection_area_m2 > 0.")
+        if "collection_area_m2" not in calibration or not 0.0 < area < np.inf:
+            raise ValueError(f"Calibration kind '{kind}' requires finite collection_area_m2 > 0.")
         if "collection_solid_angle_sr" not in calibration or not 0.0 < solid_angle <= 4.0 * np.pi:
             raise ValueError(
                 f"Calibration kind '{kind}' requires 0 < collection_solid_angle_sr <= 4*pi."
@@ -62,8 +62,8 @@ def _detection_terms(calibration: Mapping[str, Any], kind: str) -> tuple[float, 
     quantum_efficiency = float(calibration.get("quantum_efficiency", 1.0))
     if kind != "photoelectron_spectrum":
         return integration_time, quantum_efficiency
-    if "integration_time_s" not in calibration or integration_time <= 0.0:
-        raise ValueError("photoelectron_spectrum calibration requires integration_time_s > 0.")
+    if "integration_time_s" not in calibration or not 0.0 < integration_time < np.inf:
+        raise ValueError("photoelectron_spectrum calibration requires finite integration_time_s > 0.")
     if "quantum_efficiency" not in calibration or not 0.0 <= quantum_efficiency <= 1.0:
         raise ValueError("photoelectron_spectrum calibration requires quantum_efficiency in [0, 1].")
     return integration_time, quantum_efficiency
@@ -71,7 +71,13 @@ def _detection_terms(calibration: Mapping[str, Any], kind: str) -> tuple[float, 
 
 @dataclass(frozen=True)
 class CalibrationTransform:
-    """Validated transform applied after LSF and dimensionless throughput."""
+    """Convert predicted radiance after optical throughput, before readout shift/LSF.
+
+    Absolute-scale declarations and uncertainties are supplied by the caller.
+    Instrument calibration and measurement corrections take place externally.
+    Photon conversion uses the incident wavelength; subsequent redistribution
+    on the detector wavelength axis preserves the resulting photoelectron count.
+    """
 
     kind: str
     absolute: bool
@@ -111,8 +117,8 @@ class CalibrationTransform:
         area, solid_angle, viewing_factor = _collection_terms(calibration, kind)
         integration_time, quantum_efficiency = _detection_terms(calibration, kind)
         relative_uncertainty = float(calibration.get("relative_standard_uncertainty", 0.0))
-        if relative_uncertainty < 0.0:
-            raise ValueError("Calibration relative_standard_uncertainty must be >= 0.")
+        if not 0.0 <= relative_uncertainty < np.inf:
+            raise ValueError("Calibration relative_standard_uncertainty must be finite and >= 0.")
 
         return cls(
             kind=kind,
@@ -129,6 +135,8 @@ class CalibrationTransform:
         )
 
     def apply(self, wavelength_nm: np.ndarray, spectral_radiance: np.ndarray) -> np.ndarray:
+        """Convert transmitted incident radiance at its physical wavelength."""
+
         values = np.asarray(spectral_radiance, dtype=float)
         if self.kind in {"relative", "spectral_radiance"}:
             return values.copy()

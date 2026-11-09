@@ -1,0 +1,7 @@
+include: case_truth.yaml
+eedf:
+  zones:
+    - {te_eV: 2.5}
+
+metadata:
+  benchmark_role: deliberately displaced initialization for the six-kernel case

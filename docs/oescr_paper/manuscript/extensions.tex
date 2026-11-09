@@ -17,7 +17,7 @@ OESCRでは、改訂の内容に応じて、データと設定の変更、関数
 壁損失 & \code{wall}の$\gamma,L,f_{\rm flux}$ & 質量・熱流束定義・有効長 \\
 放射捕獲 & 遷移の\code{trapping} & slab脱出係数、入力光学厚さ$\tau$ \\
 分子帯 & \code{bands}の率・収率・profile & 光子収率、出力単位、profile支持域 \\
-観測条件 & 視線幾何と\code{instruments} & 光路、透過率、LSF、画素、校正基準 \\
+観測条件 & 視線幾何と\code{instruments} & 光路、透過率、LSF、波長ビン、校正基準 \\
 関数形 & 対応するplugin registry & 単位、正規化、解析解・保存則 \\
 \bottomrule
 \end{tabularx}
@@ -27,7 +27,7 @@ OESCRでは、改訂の内容に応じて、データと設定の変更、関数
 
 関数形を変更する場合は、EEDF、reaction rate、band emission/profile、trapping、wall loss、geometry、throughput、LSF、baselineのregistryへpluginを登録する。各pluginは選択キー\code{kind}、説明、入力schema、実行関数を備える。EEDFなら\code{build\_pdf}、反応率なら\code{rate}、壁損失なら\code{loss\_rate}を実装する。例えば、壁損失を別の有効長モデルへ変更し、順解析と逆解析から共通して利用することができる。
 
-現在の計算核は、外部衝突相手密度を与えた線形定常CRと、領域ごとの独立計算を採用する。この構造の中ではデータ改訂とplugin追加でモデルを展開できる。時間発展、領域間輸送、未知密度同士の積を含む化学連成は、連立方程式と解法を拡張する開発に相当する。これらの位置づけと実測検証の順序を第\ref{sec:outlook}節にまとめる。
+現在の計算核は、外部衝突相手密度を与えた線形定常CRと、領域ごとの独立計算を採用する。この構造の中ではデータ改訂とplugin追加でモデルを展開できる。時間発展、領域間輸送、未知密度同士の積を含む化学連成は、連立方程式と解法を拡張する開発に相当する。公開実測で照合できる範囲を第\ref{sec:outlook}節にまとめる。
 
 \subsection{species packによる複数種の組立て}
 species packは、状態、反応、遷移、分子帯、出典をまとめる再利用単位である。例えばArの原子データとO 777 nmの縮約データは、次の入力で一つのcaseへ組み込める。
@@ -52,7 +52,6 @@ O/O$_2$ & O 777 nmの励起とO$_2$消光、Arとの合成例 & O密度と、対
 Cl/Cl$_2$ & Cl有効発光、Arとの共有状態例、Cl$_2$帯形 & Cl供給密度、有効励起曲線、822 nmの解離励起寄与 \\
 F/NF$_3$ & F線と分子帯を含む多視線の生成例 & F密度、帯の有効供給密度、励起・消光のデータ \\
 CF$_4$/O$_2$/Ar & Ar/O packとCF、CF$_2$等の帯の合成例 & 各ラジカル密度と帯の係数・収率・profile \\
-BCl$_3$/Ar等 & 追加caseを記述する設定ひな形 & 状態・反応・断面積・放射データの具体化 \\
 \bottomrule
 \end{tabularx}
 \caption{現在のガス別構成と利用時の準備。Arの六上準位には外部断面積候補、O/Cl等の例には例示・有効データを用いる。検証結果は第\ref{sec:benchmarks}節、実測への展開は第\ref{sec:outlook}節に示す。}

@@ -1,0 +1,70 @@
+kind: oescr_species_pack
+metadata:
+  purpose: State-resolved 2p2 and 2p3 extensions for the ALEXIS Ar comparison
+  evidence_status: validation_candidate
+  atomic_source: NIST ASD 5.12 transition data tabulated in O’Connor et al. (2025), table 2
+  atomic_doi: 10.18434/T4W30F
+  atomic_table_doi: 10.1088/1361-6463/ade9d1
+  wavelength_medium: air
+  cross_section_source: Zenodo record 8192503, version 1, Cross section.txt
+  cross_section_doi: 10.5281/zenodo.8192503
+  cross_section_license: CC-BY-4.0
+  cross_section_source_sha256: a203418d62b3ff62d34f0d1d8ad670df27058bd62bb7d88a8f1405a6bdfa1c1b
+  cross_section_selection:
+    Ar_2p2: "Ar -> Ar*((4p')[1/2]1), excitation ordinal 17, 200 unchanged numerical rows"
+    Ar_2p3: "Ar -> Ar*((4p')[3/2]2), excitation ordinal 16, 200 unchanged numerical rows"
+  scope: Direct excitation and tabulated 4p-to-4s radiative branches in the optically thin limit
+  grouped_source_limit: Zenodo excitation ordinal 15 combines 2p4 and 2p5, which require state-resolved input for this pack.
+
+states:
+  - {id: Ar_2p2, species: Ar, energy_eV: 13.32785705, mass_amu: 39.948, solve: true}
+  - {id: Ar_2p3, species: Ar, energy_eV: 13.30222747, mass_amu: 39.948, solve: true}
+
+reactions:
+  - id: exc_Ar_ground_to_2p2
+    kind: electron_excitation
+    source_state: Ar
+    target_state: Ar_2p2
+    cross_section_file: ../cross_sections_external/argon_zenodo_8192503/xs_ar_excitation_17_zenodo.csv
+  - id: exc_Ar_ground_to_2p3
+    kind: electron_excitation
+    source_state: Ar
+    target_state: Ar_2p3
+    cross_section_file: ../cross_sections_external/argon_zenodo_8192503/xs_ar_excitation_16_zenodo.csv
+
+transitions:
+  - {id: Ar_2p2_696, upper: Ar_2p2, lower: Ar_1s5, lower_is_terminal: true, wavelength_nm: 696.5431, A_s-1: 6.40e6, profile: {kind: gaussian, fwhm_nm: 0.03}}
+  - {id: Ar_2p2_727, upper: Ar_2p2, lower: Ar_1s4, lower_is_terminal: true, wavelength_nm: 727.2936, A_s-1: 1.83e6, profile: {kind: gaussian, fwhm_nm: 0.03}}
+  - {id: Ar_2p2_772, upper: Ar_2p2, lower: Ar_1s3, lower_is_terminal: true, wavelength_nm: 772.4207, A_s-1: 1.17e7, profile: {kind: gaussian, fwhm_nm: 0.03}}
+  - {id: Ar_2p2_826, upper: Ar_2p2, lower: Ar_1s2, lower_is_terminal: true, wavelength_nm: 826.4522, A_s-1: 1.53e7, profile: {kind: gaussian, fwhm_nm: 0.03}}
+  - {id: Ar_2p3_706, upper: Ar_2p3, lower: Ar_1s5, lower_is_terminal: true, wavelength_nm: 706.7218, A_s-1: 3.80e6, profile: {kind: gaussian, fwhm_nm: 0.03}}
+  - {id: Ar_2p3_738, upper: Ar_2p3, lower: Ar_1s4, lower_is_terminal: true, wavelength_nm: 738.3980, A_s-1: 8.50e6, profile: {kind: gaussian, fwhm_nm: 0.03}}
+  - {id: Ar_2p3_840, upper: Ar_2p3, lower: Ar_1s2, lower_is_terminal: true, wavelength_nm: 840.8210, A_s-1: 2.23e7, profile: {kind: gaussian, fwhm_nm: 0.03}}
+
+emission_kernels:
+  - id: Ar_ground_2p2
+    upper_state: Ar_2p2
+    process_ids: [exc_Ar_ground_to_2p2]
+    transition_ids: [Ar_2p2_696, Ar_2p2_727, Ar_2p2_772, Ar_2p2_826]
+    pathway: direct_ground
+    evidence:
+      status: validation_candidate
+      reference: &reference >-
+        Zenodo 10.5281/zenodo.8192503 v1 exact process and NIST radiative data
+        in O’Connor et al. 10.1088/1361-6463/ade9d1 table 2
+      limitations: &limitations
+        - Ground-state electron-impact excitation only
+        - Metastable stepwise excitation, cascade, quenching and trapping require separate evidence
+      process_artifacts:
+        - {process_id: exc_Ar_ground_to_2p2, sha256: 468e3c055cf7bf873bc0359efae2a0bf7bf4c0eee312678f26c5224b6357658a}
+  - id: Ar_ground_2p3
+    upper_state: Ar_2p3
+    process_ids: [exc_Ar_ground_to_2p3]
+    transition_ids: [Ar_2p3_706, Ar_2p3_738, Ar_2p3_840]
+    pathway: direct_ground
+    evidence:
+      status: validation_candidate
+      reference: *reference
+      limitations: *limitations
+      process_artifacts:
+        - {process_id: exc_Ar_ground_to_2p3, sha256: 2559a7a64de15c0aeb40dc1505893e45f0fd04d1d125c1cf807c67352f8a5fd3}

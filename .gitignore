@@ -1,13 +1,17 @@
 .venv/
 .pytest_cache/
+.ruff_cache/
+.grimp_cache/
+.import_linter_cache/
 __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
 oescr.egg-info/
+build/
+dist/
 
 # generated runtime artifacts
-analysisv1/
 .local_outputs/
 forward_output/
 inverse_output/
@@ -15,7 +19,6 @@ tmp/
 examples/runs/
 examples/forward_output/
 examples/inverse_output/
-examples/forward_*_curated/
-examples/inverse_*_curated_out/
 examples/benchmarks/**/runs/
-examples/benchmarks/**/inverse_out/
+examples/model_ready_project/generated/
+examples/model_ready_project/run/

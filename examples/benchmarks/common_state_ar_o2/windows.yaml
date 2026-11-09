@@ -1,0 +1,47 @@
+kind: oescr_window_registry
+windows:
+  - name: ar750_fit
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 750.3869
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: literature_anchored
+  - name: ar763_fit
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 763.5106
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: literature_anchored
+  - name: o777_fit
+    family: O
+    species: O
+    kind: atomic_line
+    center_nm: 777.417
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: illustrative
+  - name: ar800_score
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 800.6157
+    half_width_nm: 1.8
+    analysis_role: score
+    model_coverage: physical
+    evidence_status: literature_anchored
+  - name: ar922_score
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 922.4499
+    half_width_nm: 1.8
+    analysis_role: score
+    model_coverage: physical
+    evidence_status: literature_anchored

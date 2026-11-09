@@ -21,8 +21,8 @@
     {
       "quantity": "central_chord_combined_radiance_W_m2_sr",
       "analytic": 312.95088448346706,
-      "computed": 312.9510827001829,
-      "relative_error": 6.333796314095252e-07
+      "computed": 312.95108270014424,
+      "relative_error": 6.333795077306803e-07
     }
   ],
   "two_band": [
@@ -30,23 +30,27 @@
       "mode": "ratio",
       "parameter": "target_density_m3",
       "truth": 2e+18,
-      "estimated": 1.9999999996773642e+18,
-      "relative_error": 1.6131784796868942e-10,
-      "cost": 1.3023986796287957e-20,
+      "estimated": 1.999999999677397e+18,
+      "relative_error": 1.6130152769022743e-10,
+      "cost": 1.302114633807864e-20,
       "optimizer_success": true,
-      "measurement_rank": 1,
-      "measurement_observations": 1
+      "rank_estimate": 1,
+      "n_parameters": 1,
+      "condition_number": 1.0,
+      "n_observations": 1
     },
     {
       "mode": "actinometry",
       "parameter": "target_density_m3",
       "truth": 2e+18,
-      "estimated": 1.9999999996773642e+18,
-      "relative_error": 1.6131784796868942e-10,
-      "cost": 1.3023986796287957e-20,
+      "estimated": 1.999999999677397e+18,
+      "relative_error": 1.6130152769022743e-10,
+      "cost": 1.302114633807864e-20,
       "optimizer_success": true,
-      "measurement_rank": 1,
-      "measurement_observations": 1
+      "rank_estimate": 1,
+      "n_parameters": 1,
+      "condition_number": 1.0,
+      "n_observations": 1
     },
     {
       "mode": "absolute",
@@ -54,81 +58,281 @@
       "truth": 3e+16,
       "estimated": 3.000000000000099e+16,
       "relative_error": 3.3084646133829665e-14,
-      "cost": 1.213294083752858e-22,
+      "cost": 1.2132940837528582e-22,
       "optimizer_success": true,
-      "measurement_rank": 1,
-      "measurement_observations": 10
+      "rank_estimate": 1,
+      "n_parameters": 1,
+      "condition_number": 1.0,
+      "n_observations": 10
     }
   ],
   "common_state": [
     {
       "case": "ar_o2",
-      "parameter": "electron_temperature_eV",
-      "truth": 3.5,
-      "initial": 2.8,
-      "estimated": 3.5059561850966574,
-      "relative_error": 0.0017017671704735449,
-      "condition_number": 15.564963857323296,
-      "rank": 2,
-      "runner_status": "pass"
-    },
-    {
-      "case": "ar_o2",
-      "parameter": "electron_density_m3",
-      "truth": 2e+16,
-      "initial": 3e+16,
-      "estimated": 1.968319516315329e+16,
-      "relative_error": 0.015840241842335567,
-      "condition_number": 15.564963857323296,
-      "rank": 2,
-      "runner_status": "pass"
+      "status": "pass",
+      "interpretation": "synthetic_same_model_recovery",
+      "measurement_input": "committed_synthetic_narrow_spectra",
+      "fit_result": "ar_o2/result.yaml",
+      "fit_spectra": [
+        "ar750",
+        "ar763",
+        "o777"
+      ],
+      "held_out_spectra": [
+        "ar800",
+        "ar922"
+      ],
+      "fit_excitation_kernel_ids": [
+        "ArI_750.4_direct",
+        "ArI_763.5_direct",
+        "OI_777.4_multiplet"
+      ],
+      "modeled_excitation_pathway_ids": [
+        "ArI_750.4_direct",
+        "ArI_763.5_800.6_922.4_shared_upper",
+        "OI_777.4_multiplet"
+      ],
+      "parameters": {
+        "truth": {
+          "electron_temperature_eV": 3.5,
+          "electron_density_m3": 2e+16
+        },
+        "initial": {
+          "electron_temperature_eV": 2.8,
+          "electron_density_m3": 3e+16
+        },
+        "oescr": {
+          "electron_temperature_eV": 3.505343688957672,
+          "electron_density_m3": 1.974235225736872e+16
+        }
+      },
+      "relative_errors": {
+        "initial": {
+          "te_relative": 0.20000000000000007,
+          "ne_relative": 0.5
+        },
+        "oescr": {
+          "te_relative": 0.0015267682736206378,
+          "ne_relative": 0.012882387131563977
+        }
+      },
+      "spectral_metrics": {
+        "truth": {
+          "fit_nrmse_vs_measurement": 0.01320099006653826,
+          "held_out_nrmse_vs_truth": 0.0,
+          "held_out_nrmse_vs_measurement": 0.02292807624585186
+        },
+        "initial": {
+          "fit_nrmse_vs_measurement": 0.4046542463094597,
+          "held_out_nrmse_vs_truth": 0.48618455859465903,
+          "held_out_nrmse_vs_measurement": 0.48580539374005666
+        },
+        "oescr": {
+          "fit_nrmse_vs_measurement": 0.012008627967179579,
+          "held_out_nrmse_vs_truth": 0.006366331369068086,
+          "held_out_nrmse_vs_measurement": 0.023381781758370256
+        }
+      },
+      "objective": {
+        "truth": 36.41298098031903,
+        "initial": 2876.104449739708,
+        "oescr": 35.97506373224922
+      },
+      "numerical_refinement": {
+        "energy_grid": 0.0007715205509784531,
+        "wavelength_grid": 5.599730750547682e-05
+      },
+      "acceptance": {
+        "passed": true,
+        "checks": {
+          "optimizer_success": {
+            "value": true,
+            "passed": true
+          },
+          "projected_target_jacobian_full_rank": {
+            "value": true,
+            "passed": true
+          },
+          "oescr_te_relative": {
+            "value": 0.0015267682736206378,
+            "operator": "<",
+            "threshold": 0.05,
+            "passed": true
+          },
+          "oescr_ne_relative": {
+            "value": 0.012882387131563977,
+            "operator": "<",
+            "threshold": 0.05,
+            "passed": true
+          },
+          "oescr_held_out_truth_nrmse": {
+            "value": 0.006366331369068086,
+            "operator": "<",
+            "threshold": 0.05,
+            "passed": true
+          },
+          "numerical_refinement_relative_l2": {
+            "value": 0.0007715205509784531,
+            "operator": "<",
+            "threshold": 0.01,
+            "passed": true
+          }
+        }
+      },
+      "limitation": "Ar branches share two upper states; O I 844.6 nm is not yet covered.",
+      "local_sensitivity": {
+        "rank_estimate": 2,
+        "n_parameters": 2,
+        "condition_number": 17.899899224851943,
+        "n_observations": 54
+      }
     },
     {
       "case": "ar_cl2",
-      "parameter": "electron_temperature_eV",
-      "truth": 4.0,
-      "initial": 3.2,
-      "estimated": 3.74072592478275,
-      "relative_error": 0.06481851880431255,
-      "condition_number": 220.19473478805835,
-      "rank": 2,
-      "runner_status": "fail"
-    },
-    {
-      "case": "ar_cl2",
-      "parameter": "electron_density_m3",
-      "truth": 1.6e+16,
-      "initial": 2.4e+16,
-      "estimated": 2.0790187417555588e+16,
-      "relative_error": 0.29938671359722435,
-      "condition_number": 220.19473478805835,
-      "rank": 2,
-      "runner_status": "fail"
+      "status": "fail",
+      "interpretation": "synthetic_same_model_recovery",
+      "measurement_input": "committed_synthetic_narrow_spectra",
+      "fit_result": "ar_cl2/result.yaml",
+      "fit_spectra": [
+        "ar750",
+        "ar763",
+        "ar800",
+        "ar922"
+      ],
+      "held_out_spectra": [
+        "cl725",
+        "cl755",
+        "cl822"
+      ],
+      "fit_excitation_kernel_ids": [
+        "ArI_750.4_direct",
+        "ArI_763.5_800.6_922.4_shared_upper"
+      ],
+      "modeled_excitation_pathway_ids": [
+        "ArI_750.4_direct",
+        "ArI_763.5_800.6_922.4_shared_upper",
+        "ClI_725.7_effective_emitter",
+        "ClI_754.7_effective_emitter",
+        "Cl2_822.2_dissociative_effective_emitter"
+      ],
+      "parameters": {
+        "truth": {
+          "electron_temperature_eV": 4.0,
+          "electron_density_m3": 1.6e+16
+        },
+        "initial": {
+          "electron_temperature_eV": 3.2,
+          "electron_density_m3": 2.4e+16
+        },
+        "oescr": {
+          "electron_temperature_eV": 3.753796220789852,
+          "electron_density_m3": 2.0521173172144144e+16
+        }
+      },
+      "relative_errors": {
+        "initial": {
+          "te_relative": 0.19999999999999996,
+          "ne_relative": 0.5
+        },
+        "oescr": {
+          "te_relative": 0.06155094480253698,
+          "ne_relative": 0.2825733232590091
+        }
+      },
+      "spectral_metrics": {
+        "truth": {
+          "fit_nrmse_vs_measurement": 0.011601749893538927,
+          "held_out_nrmse_vs_truth": 0.0,
+          "held_out_nrmse_vs_measurement": 0.010694069373141364
+        },
+        "initial": {
+          "fit_nrmse_vs_measurement": 0.419044687942781,
+          "held_out_nrmse_vs_truth": 0.1198772636461335,
+          "held_out_nrmse_vs_measurement": 0.11629421296848652
+        },
+        "oescr": {
+          "fit_nrmse_vs_measurement": 0.009946807028545673,
+          "held_out_nrmse_vs_truth": 0.11720444184716301,
+          "held_out_nrmse_vs_measurement": 0.12306648059939458
+        }
+      },
+      "objective": {
+        "truth": 24.751254956731238,
+        "initial": 3452.6824378285296,
+        "oescr": 24.603175486986622
+      },
+      "numerical_refinement": {
+        "energy_grid": 0.0006287095546349315,
+        "wavelength_grid": 5.619325298441255e-05
+      },
+      "acceptance": {
+        "passed": false,
+        "checks": {
+          "optimizer_success": {
+            "value": true,
+            "passed": true
+          },
+          "projected_target_jacobian_full_rank": {
+            "value": true,
+            "passed": true
+          },
+          "oescr_te_relative": {
+            "value": 0.06155094480253698,
+            "operator": "<",
+            "threshold": 0.05,
+            "passed": false
+          },
+          "oescr_ne_relative": {
+            "value": 0.2825733232590091,
+            "operator": "<",
+            "threshold": 0.05,
+            "passed": false
+          },
+          "oescr_held_out_truth_nrmse": {
+            "value": 0.11720444184716301,
+            "operator": "<",
+            "threshold": 0.05,
+            "passed": false
+          },
+          "numerical_refinement_relative_l2": {
+            "value": 0.0006287095546349315,
+            "operator": "<",
+            "threshold": 0.01,
+            "passed": true
+          }
+        }
+      },
+      "limitation": "The three Cl channels use illustrative effective-emitter curves, not state-resolved data.",
+      "local_sensitivity": {
+        "rank_estimate": 2,
+        "n_parameters": 2,
+        "condition_number": 238.9987350824755,
+        "n_observations": 72
+      }
     }
   ],
   "ar_six_kernel": {
     "benchmark": "ar_six_kernel_candidate",
+    "interpretation": "generated_self_consistency",
     "truth_te_eV": 4.0,
     "initial_te_eV": 2.5,
-    "estimated_te_eV": 3.98326445772494,
-    "relative_te_error": 0.004183885568765033,
-    "score_standardized_rmse": 0.5124193394424207,
+    "estimated_te_eV": 3.983263358736859,
+    "relative_te_error": 0.004184160315785279,
     "score_metrics": {
       "all": {
-        "standardized_rmse": 0.5124193394424207,
+        "standardized_rmse": 0.5124250503866034,
         "pixel_count": 234
       },
       "distinct_kernel_holdout": {
-        "standardized_rmse": 0.44576214740129566,
+        "standardized_rmse": 0.44576857692162064,
         "pixel_count": 90
       },
       "branch_holdout": {
-        "standardized_rmse": 0.5499928490865604,
+        "standardized_rmse": 0.5499982384715693,
         "pixel_count": 144
       }
     },
     "measurement_count": 6,
-    "model_ready_package_count": 6,
     "spectral_channel_count": 2,
     "fit_distinct_kernel_count": 5,
     "heldout_distinct_kernel_count": 1,
@@ -142,418 +346,126 @@
     "heldout_distinct_kernel_ids": [
       "Ar_ground_2p10"
     ],
-    "kernel_log_sensitivity_span_at_truth": 1.1551196033231292,
     "software_recovery_pass": true,
-    "optimizer_success": true,
-    "cost": 26.206003521902225,
-    "identifiability": {
-      "singular_values": [
-        122.62841022071952
-      ],
-      "singular_directions": [
-        {
-          "index": 0,
-          "singular_value": 122.62841022071952,
-          "relative_strength": 1.0,
-          "identifiable": true,
-          "dominant_parameters": [
-            {
-              "name": "electron_temperature_eV",
-              "coefficient": 1.0
-            }
-          ]
-        }
-      ],
-      "parameter_column_norms": {
-        "electron_temperature_eV": 122.62841022071953
-      },
-      "inactive_parameters": [],
-      "condition_number": 1.0,
+    "local_sensitivity": {
       "rank_estimate": 1,
-      "rank_threshold": 1.2262841022071952e-06,
-      "n_observations": 204,
       "n_parameters": 1,
-      "target_parameter_names": [
-        "electron_temperature_eV"
-      ],
-      "nuisance_parameter_names": [],
-      "projected_target": {
-        "singular_values": [
-          122.62841022071952
-        ],
-        "singular_directions": [
-          {
-            "index": 0,
-            "singular_value": 122.62841022071952,
-            "relative_strength": 1.0,
-            "identifiable": true,
-            "dominant_parameters": [
-              {
-                "name": "electron_temperature_eV",
-                "coefficient": 1.0
-              }
-            ]
-          }
-        ],
-        "parameter_column_norms": {
-          "electron_temperature_eV": 122.62841022071953
-        },
-        "inactive_parameters": [],
-        "condition_number": 1.0,
-        "rank_estimate": 1,
-        "rank_threshold": 1.2262841022071952e-06,
-        "n_observations": 204,
-        "n_parameters": 1
+      "condition_number": 1.0,
+      "n_observations": 204
+    }
+  },
+  "multichord": {
+    "nf3": {
+      "optimizer_success": true,
+      "cost": 15.113354012035215,
+      "local_sensitivity": {
+        "rank_estimate": 6,
+        "n_parameters": 9,
+        "condition_number": null,
+        "n_observations": 2600
       },
-      "nuisance_projection": {
-        "method": "identity_no_explicit_nuisance",
-        "rank": 0,
-        "rank_threshold": 0.0,
-        "n_columns": 0
+      "spectral_error_all_valid": {
+        "count": 5205,
+        "relative_l2": 0.1453560632609361
       },
-      "basis": "measurement_data_only",
-      "implicit_nuisance_handling": {
-        "auto_gain_offset_tilt": {
-          "active": {
-            "gain": true,
-            "offset": false,
-            "tilt": false
-          },
-          "handling": "profiled_inside_each_residual_evaluation",
-          "explicit_projection_columns_added": false
+      "spectral_error_fit_bins": {
+        "count": 2600,
+        "relative_l2": 0.10785591477538464
+      },
+      "scenario_summary": [
+        {
+          "scenario": "init",
+          "cost": 19.068494128290595,
+          "prediction_source": "recomputed",
+          "observation_count": 5,
+          "mean_correlation": 0.9905924153182226,
+          "mean_nrmse_std": 0.15588906943118744
         },
-        "shared_calibration_covariance": {
-          "handling": "prewhitened_in_measurement_residual",
-          "explicit_projection_columns_added": false
+        {
+          "scenario": "opt",
+          "cost": 15.113354012035215,
+          "prediction_source": "saved",
+          "observation_count": 5,
+          "mean_correlation": 0.9909169793841972,
+          "mean_nrmse_std": 0.1432211704899356
+        },
+        {
+          "scenario": "truth",
+          "cost": 15.91520916773131,
+          "prediction_source": "recomputed",
+          "observation_count": 5,
+          "mean_correlation": 0.9910292796050456,
+          "mean_nrmse_std": 0.14205544549242866
         }
-      },
-      "selected_windows": {
-        "nir_840_1050": [
-          "Ar_2p7_866",
-          "Ar_2p6_922",
-          "Ar_2p8_978"
+      ],
+      "parameter_error_ranges": {
+        "te": [
+          0.058117744913696257,
+          0.0695677691407024
         ],
-        "vis_650_850": [
-          "Ar_2p1_667",
-          "Ar_2p6_763",
-          "Ar_2p7_772",
-          "Ar_2p8_801",
-          "Ar_2p9_811"
-        ]
-      },
-      "declared_windows": {
-        "nir_840_1050": [
-          "Ar_2p8_842",
-          "Ar_2p7_866",
-          "Ar_2p10_912",
-          "Ar_2p6_922",
-          "Ar_2p7_935",
-          "Ar_2p10_965",
-          "Ar_2p8_978",
-          "Ar_2p10_1047"
+        "F": [
+          0.08912293586291822,
+          0.13361199864352374
         ],
-        "vis_650_850": [
-          "Ar_2p1_667",
-          "Ar_2p1_750",
-          "Ar_2p6_763",
-          "Ar_2p7_772",
-          "Ar_2p6_800",
-          "Ar_2p8_801",
-          "Ar_2p7_810",
-          "Ar_2p9_811",
-          "Ar_2p8_842"
+        "N2e": [
+          0.11361171928483675,
+          0.23504151684579525
         ]
       }
     },
-    "parameter_profiles": {
-      "kind": "local_conditional_measurement_objective",
-      "basis": "measurement_data_only",
-      "objective": "sum(whitened_measurement_residual**2)",
-      "constraints_included": false,
-      "other_parameters": "reoptimized_with_bounds",
-      "global_search_per_grid_point": false,
-      "reference": {
-        "success": true,
-        "message": "`xtol` termination condition is satisfied.",
-        "nfev": 3,
-        "active_bounds": [],
-        "measurement_sum_squares": 52.41200704380445,
-        "source": "measurement_only_all_free",
-        "refinement_count": 0,
-        "parameters": {
-          "electron_temperature_eV": 3.98326445772494
-        }
+    "cl2": {
+      "optimizer_success": true,
+      "cost": 5.228842677562546,
+      "local_sensitivity": {
+        "rank_estimate": 6,
+        "n_parameters": 6,
+        "condition_number": 64.36898551310159,
+        "n_observations": 730
       },
-      "profiles": {
-        "electron_temperature_eV": {
-          "role": "target",
-          "scale": "linear",
-          "configured_range": [
-            1.5,
-            7.0
-          ],
-          "effective_range": [
-            1.5,
-            7.0
-          ],
-          "reference_value": 3.98326445772494,
-          "reference_inside_configured_range": true,
-          "requested_points": 13,
-          "points": [
-            {
-              "value": 1.5,
-              "opt_value": 1.5,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 219698.53739786716,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 1.5
-              },
-              "active_bounds": [
-                {
-                  "name": "electron_temperature_eV",
-                  "side": "lower"
-                }
-              ],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": true,
-              "delta_measurement_sum_squares": 219646.12539082335
-            },
-            {
-              "value": 1.9583333333333333,
-              "opt_value": 1.9583333333333333,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 122546.10893268281,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 1.9583333333333333
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 122493.696925639
-            },
-            {
-              "value": 2.4166666666666665,
-              "opt_value": 2.4166666666666665,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 61983.42063109957,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 2.4166666666666665
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 61931.008624055765
-            },
-            {
-              "value": 2.875,
-              "opt_value": 2.875,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 26429.265155641042,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 2.875
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 26376.853148597238
-            },
-            {
-              "value": 3.333333333333333,
-              "opt_value": 3.333333333333333,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 7831.394437539605,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 3.333333333333333
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 7778.9824304958
-            },
-            {
-              "value": 3.7916666666666665,
-              "opt_value": 3.7916666666666665,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 636.518252097197,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 3.7916666666666665
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 584.1062450533925
-            },
-            {
-              "value": 3.98326445772494,
-              "opt_value": 3.98326445772494,
-              "point_source": "inserted_reference",
-              "is_reference": true,
-              "measurement_sum_squares": 52.41200704380445,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 3.98326445772494
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 0.0
-            },
-            {
-              "value": 4.25,
-              "opt_value": 4.25,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 1037.6454894524825,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 4.25
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 985.233482408678
-            },
-            {
-              "value": 4.708333333333333,
-              "opt_value": 4.708333333333333,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 6431.545818587216,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 4.708333333333333
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 6379.133811543411
-            },
-            {
-              "value": 5.166666666666666,
-              "opt_value": 5.166666666666666,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 15036.90456351682,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 5.166666666666666
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 14984.492556473017
-            },
-            {
-              "value": 5.625,
-              "opt_value": 5.625,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 25631.859173099652,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 5.625
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 25579.44716605585
-            },
-            {
-              "value": 6.083333333333333,
-              "opt_value": 6.083333333333333,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 37376.381271837236,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 6.083333333333333
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 37323.96926479343
-            },
-            {
-              "value": 6.541666666666666,
-              "opt_value": 6.541666666666666,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 49692.802345586555,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 6.541666666666666
-              },
-              "active_bounds": [],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": false,
-              "delta_measurement_sum_squares": 49640.39033854275
-            },
-            {
-              "value": 7.0,
-              "opt_value": 7.0,
-              "point_source": "configured_grid",
-              "is_reference": false,
-              "measurement_sum_squares": 62185.27088987616,
-              "success": true,
-              "message": "No remaining parameters to re-optimize.",
-              "nfev": 1,
-              "conditional_parameters": {
-                "electron_temperature_eV": 7.0
-              },
-              "active_bounds": [
-                {
-                  "name": "electron_temperature_eV",
-                  "side": "upper"
-                }
-              ],
-              "conditional_active_bounds": [],
-              "profile_value_at_bound": true,
-              "delta_measurement_sum_squares": 62132.858882832355
-            }
-          ]
-        }
+      "spectral_error_all_valid": {
+        "count": 15380,
+        "relative_l2": 0.18367649702655953
       },
-      "warnings": [],
-      "interpretation": "delta_measurement_sum_squares is descriptive. It is not a calibrated confidence interval without an independently justified Gaussian likelihood and coverage study."
+      "spectral_error_fit_bins": {
+        "count": 730,
+        "relative_l2": 0.11617910848940474
+      },
+      "scenario_summary": [
+        {
+          "scenario": "init",
+          "cost": 5.2362690063713,
+          "prediction_source": "recomputed",
+          "observation_count": 5,
+          "mean_correlation": 0.9842144979762459,
+          "mean_nrmse_std": 0.18387665742563705
+        },
+        {
+          "scenario": "opt",
+          "cost": 5.228842677562546,
+          "prediction_source": "saved",
+          "observation_count": 5,
+          "mean_correlation": 0.9842301525186521,
+          "mean_nrmse_std": 0.18406538671149533
+        },
+        {
+          "scenario": "truth",
+          "cost": 6.039587084215297,
+          "prediction_source": "recomputed",
+          "observation_count": 5,
+          "mean_correlation": 0.9842296878330347,
+          "mean_nrmse_std": 0.18153714213921374
+        }
+      ],
+      "parameter_error_ranges": {
+        "Cl": [
+          0.11502993207212567,
+          0.21001910235597984
+        ],
+        "Cl2e": [
+          0.06848875881333225,
+          0.17344957025665375
+        ]
+      }
     }
-  },
-  "multichord": []
+  }
 }

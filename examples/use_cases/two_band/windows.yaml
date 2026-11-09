@@ -7,9 +7,6 @@ windows:
     center_nm: 500.0
     half_width_nm: 1.0
     max_bin_nm: 0.5
-    use_area: true
-    use_peak: false
-    use_window_fit: false
     baseline_mode: none
     reference: Generated analytic use-case fixture
   - name: actinometer_510
@@ -19,8 +16,5 @@ windows:
     center_nm: 510.0
     half_width_nm: 1.0
     max_bin_nm: 0.5
-    use_area: true
-    use_peak: false
-    use_window_fit: false
     baseline_mode: none
     reference: Generated analytic use-case fixture

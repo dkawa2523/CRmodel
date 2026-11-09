@@ -1,6 +1,6 @@
 $schema: https://json-schema.org/draft/2020-12/schema
 $title: OESCR inverse configuration
-$type: object
+type: object
 properties:
   inference_mode:
     type: string
@@ -8,6 +8,25 @@ properties:
   kind:
     type: string
     enum: [oescr_inverse]
+  window_selection:
+    type: object
+    required: [mode]
+    properties:
+      mode: {type: string, enum: [full_spectrum, window_union]}
+      registry: {type: [string, 'null']}
+      names:
+        type: array
+        items: {type: string}
+    additionalProperties: false
+    allOf:
+      - if:
+          properties:
+            mode: {const: window_union}
+          required: [mode]
+        then:
+          required: [registry]
+          properties:
+            registry: {type: string, minLength: 1}
   measurements:
     type: array
     minItems: 1
@@ -16,6 +35,36 @@ properties:
       required: [instrument_id]
       properties:
         instrument_id: {type: string}
+        id: {type: string, minLength: 1}
+        ids:
+          type: array
+          items: {type: string, minLength: 1}
+          minItems: 1
+          uniqueItems: true
+        prediction_key:
+          type: string
+          minLength: 1
+          description: Forward prediction key; for files/files_glob it is shared by every resolved file.
+        prediction_keys:
+          type: array
+          description: Ordered forward prediction keys, one for each resolved file.
+          items: {type: string, minLength: 1}
+          minItems: 1
+        condition_id: {type: string, minLength: 1}
+        state_group_id: {type: string, minLength: 1}
+        view_id: {type: string, minLength: 1}
+        replicate_id: {type: string, minLength: 1}
+        stage: {type: string, enum: [model_ready]}
+        output_basis: {type: string, minLength: 1}
+        output_unit: {type: string, minLength: 1}
+        calibration_artifact:
+          type: object
+          required: [id, sha256]
+          properties:
+            id: {type: string, minLength: 1}
+            sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
+          additionalProperties: false
+        calibration_group_id: {type: string, minLength: 1}
         file: {type: string}
         files:
           type: array
@@ -45,7 +94,7 @@ properties:
                 items: {type: number}
           additionalProperties: false
       additionalProperties: false
-      anyOf:
+      oneOf:
         - required: [file]
         - required: [files]
         - required: [files_glob]
@@ -55,45 +104,18 @@ properties:
       objective:
         type: object
         properties:
-          spectrum_weight: {type: number, minimum: 0}
-          window_fit_weight: {type: number, minimum: 0}
-          window_fit_normalization: {type: string, enum: [none, area, peak, l2]}
-          window_baseline_mode: {type: string, enum: [none, 'off', disabled, flat, constant, local_linear]}
-          area_weight: {type: number, minimum: 0}
-          peak_weight: {type: number, minimum: 0}
+          window_baseline_mode: {type: string, enum: [none, constant, local_linear]}
           auto_gain_fit: {type: boolean}
           auto_offset_fit: {type: boolean}
-          auto_gain_tilt_fit: {type: boolean, default: false}
           auto_gain_scope: {type: string, enum: [chord, instrument]}
-          window_fit_local_gain: {type: boolean}
-          window_min_relative_signal: {type: number, minimum: 0, default: 0.02}
           gain_prior_weight: {type: number, minimum: 0}
           gain_prior_target: {type: number, exclusiveMinimum: 0}
           gain_prior_sigma_log10: {type: number, exclusiveMinimum: 0}
-          gain_tilt_prior_weight: {type: number, minimum: 0, default: 0.0}
-          gain_tilt_prior_sigma: {type: number, exclusiveMinimum: 0, default: 1.0}
-          window_ratio_weight: {type: number, minimum: 0}
-          window_ratio_metric: {type: string, enum: [area, peak]}
-          window_ratio_reference: {type: string}
-          window_ratio_min_relative_signal: {type: number, minimum: 0}
-          window_ratio_pairs:
-            type: array
-            items:
-              type: object
-              required: [numerator, denominator]
-              properties:
-                name: {type: string}
-                numerator: {type: string}
-                denominator: {type: string}
-                metric: {type: string, enum: [area, peak]}
-                min_relative_signal: {type: number, minimum: 0}
-                weight: {type: number, minimum: 0}
-              additionalProperties: false
+          ratio_pairs: {$ref: '#/$defs/ratioPairs'}
         additionalProperties: false
       global:
         type: object
         properties:
-          enabled: {type: boolean}
           maxiter: {type: integer, minimum: 0}
           popsize: {type: integer, minimum: 1}
           seed: {type: integer}
@@ -102,19 +124,29 @@ properties:
       local:
         type: object
         properties:
-          enabled: {type: boolean}
           max_nfev: {type: integer, minimum: 1}
         additionalProperties: false
-      uncertainty:
+      profile:
         type: object
+        required: [parameters]
         properties:
-          laplace: {type: boolean}
-        additionalProperties: false
-      identifiability:
-        type: object
-        properties:
-          enabled: {type: boolean}
-          rank_rtol: {type: number, exclusiveMinimum: 0}
+          max_nfev: {type: integer, minimum: 1}
+          parameters:
+            type: array
+            minItems: 1
+            maxItems: 2
+            items:
+              type: object
+              required: [name, range]
+              properties:
+                name: {type: string, minLength: 1}
+                range:
+                  type: array
+                  minItems: 2
+                  maxItems: 2
+                  items: {type: number}
+                points: {type: integer, minimum: 5, maximum: 21}
+              additionalProperties: false
         additionalProperties: false
       regularization:
         type: object
@@ -124,9 +156,15 @@ properties:
             items:
               type: object
               required: [weight]
+              oneOf:
+                - required: [path]
+                - required: [paths]
               properties:
                 path: {type: string}
-                name: {type: string}
+                paths:
+                  type: array
+                  minItems: 2
+                  items: {type: string, minLength: 1}
                 order: {type: integer, enum: [1, 2]}
                 weight: {type: number, minimum: 0}
               additionalProperties: false
@@ -141,6 +179,7 @@ properties:
         name: {type: string}
         path: {type: string}
         scale: {type: string, enum: [linear, log]}
+        role: {type: string, enum: [target, nuisance], default: target}
         bounds:
           type: array
           minItems: 2
@@ -151,12 +190,12 @@ properties:
     type: array
     items:
       type: object
-      required: [template, path, bounds]
+      required: [path, bounds]
       properties:
-        template: {type: string, enum: [shell_array, array, radial_array]}
         name_prefix: {type: string}
         path: {type: string}
         scale: {type: string, enum: [linear, log]}
+        role: {type: string, enum: [target, nuisance], default: target}
         bounds:
           type: array
           minItems: 2
@@ -164,17 +203,22 @@ properties:
           items: {type: number}
         indices:
           oneOf:
-            - type: string
-              enum: [all, '*']
+            - const: all
             - type: array
               items: {type: integer, minimum: 0}
-        suffix_format: {type: string}
       additionalProperties: false
   priors:
     type: array
     items:
       type: object
       required: [type, path]
+      if:
+        properties:
+          type: {const: gaussian}
+      then:
+        required: [mean, sigma]
+      else:
+        required: [mean_log10, sigma_log10]
       properties:
         type: {type: string, enum: [gaussian, log_gaussian]}
         path: {type: string}
@@ -213,3 +257,17 @@ additionalProperties: false
 anyOf:
   - required: [measurements, parameters]
   - required: [measurements, parameter_groups]
+$defs:
+  ratioPairs:
+    type: array
+    items:
+      type: object
+      required: [numerator, denominator]
+      properties:
+        name: {type: string, minLength: 1}
+        numerator: {type: string, minLength: 1}
+        denominator: {type: string, minLength: 1}
+        metric: {type: string, enum: [area, peak]}
+        min_relative_signal: {type: number, minimum: 0}
+        weight: {type: number, minimum: 0}
+      additionalProperties: false

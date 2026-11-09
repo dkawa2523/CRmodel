@@ -1,0 +1,65 @@
+kind: oescr_window_registry
+windows:
+  - name: cl725_score
+    family: Cl
+    species: Cl
+    kind: atomic_line
+    center_nm: 725.662
+    half_width_nm: 1.8
+    analysis_role: score
+    model_coverage: empirical
+    evidence_status: illustrative
+  - name: ar750_fit
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 750.3869
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: literature_anchored
+  - name: cl755_score
+    family: Cl
+    species: Cl
+    kind: atomic_line
+    center_nm: 754.707
+    half_width_nm: 1.8
+    analysis_role: score
+    model_coverage: empirical
+    evidence_status: illustrative
+  - name: ar763_fit
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 763.5106
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: literature_anchored
+  - name: ar800_fit
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 800.6157
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: literature_anchored
+  - name: cl822_score
+    family: Cl2
+    species: Cl2
+    kind: dissociative_excitation_line
+    center_nm: 822.2
+    half_width_nm: 1.8
+    analysis_role: score
+    model_coverage: empirical
+    evidence_status: illustrative
+  - name: ar922_fit
+    family: Ar
+    species: Ar
+    kind: atomic_line
+    center_nm: 922.4499
+    half_width_nm: 1.8
+    analysis_role: fit
+    model_coverage: physical
+    evidence_status: literature_anchored

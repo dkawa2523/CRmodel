@@ -2,12 +2,12 @@
 \subsection{原子線の発光係数}
 上準位$u$から下準位$\ell$への放射について、等方発光を仮定した体積・立体角・波長当たりの発光係数を
 \begin{equation}
-j_{u\ell,\lambda}=a_{u\ell}\frac{hc}{4\pi\lambda_{u\ell}}
+j_{u\ell,\lambda}=\frac{hc}{4\pi\lambda_{u\ell}}
 n_u^*\Aeff_{u\ell}\,\phi_{u\ell}(\lambda),\qquad
 \int\phi_{u\ell}(\lambda)\,d\lambda=1
 \label{eq:line}
 \end{equation}
-とする。$a_{u\ell}$は明示的な\code{amplitude\_scale}で既定値1、$[j_\lambda]=\mathrm{W\,m^{-3}\,sr^{-1}\,nm^{-1}}$である。上準位密度に放射率と光子エネルギーを掛け、$1/(4\pi)$で単位立体角当たりへ換算する。光子エネルギーに使う波長はm、線形状の波長変数はnmで扱う。この定義により、後段の視線積分が分光放射輝度を与える。
+とする。上準位密度$n_u^*$に、準位収支で使った有効放射率と光子エネルギーを掛け、$4\pi$で割って単位立体角当たりへ換算する。光子エネルギーに使う$\lambda_{u\ell}$はm、線形状の波長変数$\lambda$はnmで扱う。$j_{u\ell,\lambda}$の単位は$\mathrm{W\,m^{-3}\,sr^{-1}\,nm^{-1}}$であり、視線積分が分光放射輝度を与える。
 
 各原子線には中心波長と半値全幅（FWHM）を指定し、固有線形状をGaussianで与える。
 \begin{equation}
@@ -16,16 +16,16 @@ n_u^*\Aeff_{u\ell}\,\phi_{u\ell}(\lambda),\qquad
 s_\lambda=\frac{\mathrm{FWHM}}{2\sqrt{2\ln2}}.
 \label{eq:gaussian}
 \end{equation}
-FWHMは、既知の線幅やDoppler幅等の見積りに基づいて設定する。全波長域で積分した式\eqref{eq:line}の発光量を保つよう、線形状を解析的に正規化する。観測窓が線の一部だけを含む場合は、その区間に入る光量を取り出す。この処理により、観測波長範囲を変更しても準位が生成する全光量の定義を維持できる。
+半値全幅は既知の線幅やDoppler幅などに基づいて指定する。式\eqref{eq:gaussian}は固有線形状の全域で正規化され、式\eqref{eq:line}の波長積分は観測器によらず決まる。観測窓の面積は装置応答を通った光のうち、対象のビンに入った量である。
 
 同一上準位の光学的に薄い二分岐を完全積分した強度比は、応答補正後には
 \begin{equation}
 \frac{J_{u\ell_1}}{J_{u\ell_2}}
-=\frac{a_{u\ell_1}A_{u\ell_1}/\lambda_{u\ell_1}}
-{a_{u\ell_2}A_{u\ell_2}/\lambda_{u\ell_2}}
+=\frac{A_{u\ell_1}/\lambda_{u\ell_1}}
+{A_{u\ell_2}/\lambda_{u\ell_2}}
 \label{eq:branchratio}
 \end{equation}
-となり、占有率$n_u^*$が消去される。したがって同一上準位の分岐比は、主に放射データと波長応答の整合性を確認する観測量になる。電子状態の感度を増やすには、異なる上準位や励起経路を組み合わせる。本稿では、断面積から上準位占有率を経て発光へ至る応答経路を励起kernelと呼ぶ。各kernelがもたらす独立な測定情報は、第4節のJacobianと特異値で評価する。
+となる。$J$はエネルギー基準の積分強度であり、$n_u^*$は比を取ると消える。同一上準位の分岐比は、放射データと波長応答の整合性を確認する観測量になる。本稿では、断面積から上準位密度を経て発光へ至る応答経路を励起応答（kernel）と呼ぶ。異なる経路を含む観測が電子状態に対してどの程度独立した感度を持つかは、第4節のヤコビアンと特異値で評価する。
 
 \subsection{物理的な分子帯と経験的な分子帯}
 \code{electron\_impact\_photon\_band}は、供給粒子密度$N_s$、速度係数$k_b$、反応当たり光子収率$Y_b$、分岐割合$B_b$を使って
@@ -34,34 +34,40 @@ j_{b,\lambda}=\frac{hc}{4\pi\lambda}\nelec N_s k_b[\fe]Y_bB_b\psi_b(\lambda),
 \qquad \int\psi_b(\lambda)\,d\lambda=1
 \label{eq:band}
 \end{equation}
-を与える。帯域内の各波長で光子エネルギーを換算するため、原子線と同じ放射パワー基準で加算できる。$Y_b$は対象条件での光子生成を表す入力値として与え、$B_b$で採用する分岐の割合を指定する。帯の形はGaussianまたは表形式の輪郭で与える。表形式は元の全波長支持域で正規化するため、広帯域測定から切り出した一部の帯も共通の光量基準で比較できる。
+を与える。帯域内の各波長で光子エネルギーを換算するため、原子線と同じ放射パワー基準で加算できる。$Y_b$は反応当たりの光子収率、$B_b$は採用する分岐の割合である。
 
-相対スペクトルの構成には、二種類の経験的な帯モデルも実装している。
+帯の輪郭にはGaussianまたは波長と強度の表を使う。表形式の輪郭は、元の波長範囲で区分線形の関数として正規化する。細格子へ移すときは、各セルと表の重なりを元の節点で分割して積分し、セル幅で割って平均値を得る。端点が非ゼロでも、表の端で積分区間を切り、定義域内の輪郭面積を保持する。これにより、格子の位置や観測範囲を変えても、輪郭に割り当てた全光子数の基準を維持できる。
 
-\code{effective\_excitation\_band}は$a\nelec N_sk_b\psi_b$、\code{effective\_density\_band}は$cN_s\psi_b$に比例する信号を与える。前者は励起事象率、後者は供給密度を経験係数で尺度づける表現であり、\code{emission\_mode: empirical}で選択する。帯の重なり、視線依存性、相対強度の推定を試す用途に適し、現行のNF$_3$/Ar、Cl$_2$/Ar例で利用している。絶対発光量を扱う場合は、光子収率を含む式\eqref{eq:band}を用いる。回転・振動準位に基づく帯モデルへの発展は、第\ref{sec:outlook}節で整理する。
+相対スペクトル用の\code{effective\_excitation\_band}は$a\nelec N_sk_b\psi_b$、\code{effective\_density\_band}は$cN_s\psi_b$に比例する信号を与える。前者は励起事象率、後者は供給密度を経験係数で尺度づける。\code{emission\_mode: empirical}で選び、NF$_3$/Ar、Cl$_2$/Arの生成例では、帯の重なりや多視線の相対信号を扱う。絶対発光量の計算では、式\eqref{eq:band}で光子生成とエネルギー換算を指定する。
 
 \subsection{視線積分と軸対称の殻モデル}
-半径方向に等幅の殻領域を置き、殻$z$の発光を一定と近似する。同一高さの視線$m$のimpact parameterを$b_m$、殻の内外半径を$r_z,r_{z+1}$とすると
+半径方向に等幅の殻を置き、殻$z$の発光を一定と近似する。同一高さの視線$m$と軸との最短距離を$b_m$、殻の内外半径を$r_z,r_{z+1}$とすると
 \begin{equation}
 I_{m,\lambda}=\sum_zW_{mz}j_{z,\lambda},\qquad
 W_{mz}=2\left[\sqrt{(r_{z+1}^2-b_m^2)_+}-\sqrt{(r_z^2-b_m^2)_+}\right],
 \label{eq:chord}
 \end{equation}
-ただし$(x)_+=\max(x,0)$である。$W$の単位はm、$I_\lambda$は放射輝度$\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}}$となる。各殻に入力状態を与えて独立にCRを解き、得られた発光を視線ごとの経路長で加算する。複数視線を同時にfitすれば、各視線が共有する殻ごとの温度や供給密度を推定できる。殻数と観測数は、空間分布の識別性を評価して選ぶ。
+となる。$(x)_+=\max(x,0)$である。$W$の単位はm、$I_{m,\lambda}$は放射輝度$\mathrm{W\,m^{-2}\,sr^{-1}\,nm^{-1}}$となる。各殻で独立にCRを解き、得られた発光を視線ごとの経路長で加算する。複数視線で共有する殻状態を推定する場合、各視線がどの殻を通るかが空間分布への感度を決める。
 
-観測幾何を外部で定める場合は、\code{user\_field}に投影行列を渡す。\code{chordavg}は全1の行列で領域信号を加算する集計用の投影、\code{asym\_lowrank}は視線ごとに$1+a_m\cos\theta_m$を掛ける角度依存の近似補正である。絶対強度の計算には、経路長の単位と観測体積が定まった重み行列を使う。これらの入口により、同じ発光計算を実験の視線配置へ接続できる。
+観測幾何を外部で定める場合は、\code{user\_field}に投影行列を渡す。\code{chordavg}は全1の行列で領域信号を加算する無次元の投影である。\code{asym\_lowrank}は軸対称の投影に$1+a_m\cos\theta_m$を掛ける近似補正である。絶対強度には、m単位の経路長を持つ重み行列が必要となる。
 
 \subsection{装置応答の順序と単位}
-入射放射輝度$I$に対し、透過率$T(\lambda)$、次元換算$\mathcal C$、波長写像$\mathcal S_\delta$、線広がり関数（line spread function; LSF）$K$、固定gain $g$、baseline $b$を順に適用する。画素$i$の予測は
+入射放射輝度$I$に対し、透過率$T(\lambda)$、次元換算$\mathcal C$、波長写像$\mathcal S_\delta$、線広がり関数（LSF）$K$、固定利得$g$、背景信号$b$を順に適用する。検出器ビン$i$の予測は
 \begin{equation}
 F_i=\frac{1}{\Delta\lambda_i}\int_{\lambda_{i-1/2}}^{\lambda_{i+1/2}}
 \left\{g\left[K*\mathcal S_\delta\!\left(\mathcal C[TI]\right)\right](\lambda)
 +b(\lambda)\right\}\,d\lambda .
 \label{eq:instrument}
 \end{equation}
-光子数換算と透過率は入射した物理波長で評価し、その光が装置内で広がる過程を波長写像とLSFで表す。波長応答の変化を正しく反映するため、式\eqref{eq:instrument}の演算順を固定する。波長shiftの実装は$\mathcal S_\delta q(\lambda)=q(\lambda+\delta)$で、正の\code{wavelength\_shift\_nm}はピークを短波長側へ移す。
+光子数換算と透過率は入射波長で評価する。その後、読み出しの波長ずれと装置内の広がりを適用する。波長ずれは$\mathcal S_\delta q(\lambda)=q(\lambda+\delta)$で、正の\code{wavelength\_shift\_nm}はピークを短波長側へ移す。利得と背景信号は指定した出力基準で適用する。
 
-装置LSFはGaussianまたはVoigtで、離散kernelの総和を1にして波長方向へFFT畳み込みを行う。現行のkernelは波長に対して並進不変で、有限支持域のVoigt翼は切断後に再正規化する。透過率は定数または表、baselineは定数または多項式である。観測端での切断やLSF翼の影響は別途点検する。
+装置LSFは、波長ずれのみに依存するGaussianまたはVoigtである。Gaussianは有限の離散カーネルを単位総和にそろえ、波長方向にFFTで畳み込む。Voigtは、標準偏差$s_g$のGaussian $G_{s_g}$と半値半幅$\gamma$のLorentz形の畳み込み
+\[
+K_{\mathrm V}(x)=\left(G_{s_g}*L_\gamma\right)(x),\qquad
+L_\gamma(x)=\frac{\gamma}{\pi(x^2+\gamma^2)},\qquad
+\int_{-\infty}^{\infty}K_{\mathrm V}(x)\,dx=1
+\]
+である。正規化された連続形状を、各発光区間と検出器の間の波長差で評価する。区間ごとに畳み込むため、離れた発光の翼も、間に空の波長格子を設けずに含められる。発光側の計算範囲には、表形式輪郭の元の範囲と、固有Gaussianの中心から8標準偏差までの区間を含める。検出器に入る光量は、Voigt応答のうち各ビンが受ける分だけで決まる。
 
 \begin{table}[htbp]
 \centering\small
@@ -75,7 +81,7 @@ F_i=\frac{1}{\Delta\lambda_i}\int_{\lambda_{i-1/2}}^{\lambda_{i+1/2}}
 光電子スペクトル & $N_{e,\lambda}=P_\lambda t\eta/(hc/\lambda)$ & photoelectron nm$^{-1}$ \\
 \bottomrule
 \end{tabularx}
-\caption{装置出力の基準。$A_c$は収集面積、$\Omega$は立体角、$f_v$はviewing factor、$t$は積分時間、$\eta$は量子効率。現行の量子効率はスカラー入力である。baselineは変換後の出力単位で加算する。}
+\caption{装置出力の基準。$A_c$は収集面積、$\Omega$は立体角、$f_v$は観測係数、$t$は積分時間、$\eta$は量子効率である。量子効率はスカラーで与え、背景信号は変換後の出力単位で加算する。}
 \end{table}
 
-検出画素への出力は、式\eqref{eq:instrument}で定義した\textbf{画素平均}である。光電子スペクトルに画素幅を掛けると、画素当たりの光電子数が得られる。内部では固有線を表現する細格子を維持し、装置応答を適用した後に画素境界で積分する。この順序により、未分解の原子線についても画素に入る積分光量を評価できる。低分解能の分光器を使う場合には、この処理が線強度と帯形の比較を支える。
+式\eqref{eq:instrument}の出力は\textbf{検出器ビンの平均値}である。隣接ビンの中心の中点を境界とし、端では隣接中心間隔の半分だけ外側まで取る。内部では固有線を表現する細格子で装置応答を計算し、細格子の区分線形補間をビン境界まで積分する。光電子スペクトルの平均値にビン幅を掛ければ、そのビンの光電子数を得る。逆解析では観測値を同じ中心波長のビンに対応づける。観測範囲を切り出した場合も元のビン幅を使うため、未分解の原子線を含むスペクトルの積分強度を同じ基準で比較できる。

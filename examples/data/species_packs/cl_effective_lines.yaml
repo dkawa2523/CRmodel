@@ -1,8 +1,9 @@
 kind: oescr_species_pack
 metadata:
-  source: OESCR curated Cl2/Ar initialization curves
-  scope: Three effective Cl-emission channels for common-state inverse self-consistency tests
-  evidence: Literature-anchored effective-emitter fits; not state-resolved external validation data
+  source: OESCR synthetic Cl2/Ar benchmark curves
+  scope: Three separate illustrative numerical emitter channels for common-state inverse self-consistency tests
+  evidence: Illustrative only; not state-resolved excitation data or external validation data
+  limitation: Channel states are numerical emitters, not assignments of the physical Cl I upper levels
 states:
   - id: Cl_725_effective_upper
     species: Cl
@@ -39,6 +40,7 @@ transitions:
   - id: Cl725_effective
     upper: Cl_725_effective_upper
     lower: Cl_effective_lower
+    lower_is_terminal: true
     wavelength_nm: 725.662
     A_s-1: 1.0e7
     profile:
@@ -47,6 +49,7 @@ transitions:
   - id: Cl755_effective
     upper: Cl_755_effective_upper
     lower: Cl_effective_lower
+    lower_is_terminal: true
     wavelength_nm: 754.707
     A_s-1: 1.0e7
     profile:
@@ -55,6 +58,7 @@ transitions:
   - id: Cl822_dissociative_effective
     upper: Cl_822_dissociative_upper
     lower: Cl_effective_lower
+    lower_is_terminal: true
     wavelength_nm: 822.2
     A_s-1: 1.0e7
     profile:

@@ -1,0 +1,10 @@
+# The package adapter owns the generated fragment and provenance. This inverse
+# file only selects the physical problem and includes the numerical inputs.
+include: generated/measurement_set.yaml
+
+inference_mode: calibrated_absolute
+parameters:
+  - name: electron_density_m3
+    path: plasma_state.ne_shells_m3[0]
+    scale: log
+    bounds: [5.0e15, 6.0e16]

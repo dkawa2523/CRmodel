@@ -1,29 +1,54 @@
 # Numerics and Inverse Strategy
 
-The complete mathematical definition of the residuals, optimizer coordinates,
-observability analysis, validation cases, and interpretation limits is given in
-[`model_methods_and_validation.md`](model_methods_and_validation.md).
+The physical equations are described in [physics models](physics_models.md).
+This document covers numerical execution and the meaning of inverse results.
 
 ## Forward numerics
 
 ### Rate integration
 
-Cross sections are interpolated onto a shared energy grid. Rate coefficients are then computed by direct numerical quadrature over energy.
+Cross-section tables use the union of native cross-section knots and EEDF knots,
+clipped to their common support. On each segment the code integrates the
+piecewise-linear interpolants multiplied by electron speed. Four-point
+Gauss–Legendre quadrature in `sqrt(E)` is exact for that interpolant.
+The compiled weights are reused for each new EEDF. The coverage report
+quantifies EEDF probability outside the tabulated support. It distinguishes
+known-zero energies below a declared threshold from energies without data.
+
+For a tabulated EEDF, each zone's quadrature retains all the original energy
+knots and adds `energy_grid.n_points` uniformly spaced samples across its
+native support. For these distributions the table determines the energy
+endpoints. Analytic `threshold_model` rates use quadrature on both the EEDF
+segments and the surrogate's own energy scale. The reaction threshold and peak
+width determine its integration points even when the peak lies between EEDF
+samples. The EEDF itself still needs adequate resolution and energy coverage.
 
 ### Reduced CR solve
 
-The steady-state CR problem is solved as a dense linear system with a least-squares fallback if the matrix is singular or ill-conditioned.
+The steady-state CR problem uses a dense linear solve. Non-finite inputs and
+non-empty singular systems fail in the normal spectrum path as well as audit;
+there is no least-squares fallback that invents a steady-state population.
 
-Each zone reports the solve method, rank, condition number, relative linear
-residual, and negative population amount before clipping. These values are
-evaluated by a configurable warn/error policy. Non-empty rank-deficient systems
-produce a cr.singular_matrix error instead of being hidden by diagonal repair.
-Negative populations are also reported as a fraction of the pre-clip solution
-norm so the threshold is independent of density scale.
+Full `predict()` and explicit inverse audit report each zone's CR system
+size, rank, condition number, relative linear residual, and negative population
+fraction before clipping. The EEDF diagnostic includes the modeled energy range
+and the integrated probability near its upper limit.
 
 ### Emission synthesis
 
-Atomic lines and effective bands are accumulated onto a fine wavelength grid and then passed through the instrument model.
+Atomic lines and bands are accumulated on a grid that resolves intrinsic
+profiles. Analytic profiles are normalized independently of instrument
+coverage. Tabulated bands are integrated over the exact overlap of their
+piecewise-linear contours with each fine-grid cell. The cell averages preserve
+the contour's area, including when a tabulated endpoint has nonzero intensity.
+Observation resampling preserves that resolution until detector-bin integration.
+
+The Voigt response evaluates the normalized profile at the offsets between
+each modeled source block and the detector grid. It retains the physical wings
+without reassigning the probability outside a detector's coverage to its
+central bins. Source blocks cover native tabulated contours and intrinsic
+Gaussian contours through eight standard deviations. The convolution does not
+allocate samples across empty wavelength gaps between source blocks.
 
 ### Coarse detector output
 
@@ -31,12 +56,6 @@ Each detector channel is computed by integration over the channel width, which
 is important for low-resolution spectrometers. The numerical integrator adds
 the exact channel edges by interpolation before trapezoidal integration; this
 preserves a constant signal and removes fine-grid phase dependence.
-
-Optional convergence checking rebuilds the forward model twice: once with a
-refined energy grid and once with a refined internal wavelength grid. Both are
-compared with the base result after projection to identical instrument bins.
-It is disabled by default because inverse optimization would otherwise triple
-every forward evaluation; enable it for case qualification and release gates.
 
 ## Inverse numerics
 
@@ -46,82 +65,146 @@ The current workflow is:
 
 1. optional differential evolution for coarse global search
 2. local refinement with `scipy.optimize.least_squares`
-3. optional Laplace approximation around the optimum
+3. at a successful optimum, per-target local measurement support by default
+4. on explicit audit, the full sensitivity report, forward physical trace,
+   conditional curvature, and configured parameter profiles
 
 ### Residual structure
 
-Residuals are assembled as one long vector for standard least-squares tools.
-The implementation is split into ordinary functions for objective options,
-gain priors, window terms, ratio terms, and regularization so one feature does
-not enlarge a single branch-heavy function.
+Each fit compares one representation of its observations. Spectrum modes
+compare the selected wavelength bins. Ratio modes compare the natural log of
+the modeled and observed ratios for explicit pairs. Area, peak and peak
+wavelength are also available as comparisons in the output.
 
 Full-spectrum uncertainty may be supplied either as independent positive sigma
 values in the measurement CSV or as a correlated covariance matrix referenced
 by the inverse YAML. Covariance residuals use a Cholesky solve rather than an
-explicit matrix inverse. A positive absolute-calibration scale uncertainty adds
-a rank-one correlated term to that covariance using the measured spectrum as
-the fixed scale reference.
+explicit matrix inverse. For each calibration group the pixel objective
+profiles a shared standard-normal offset `z`. With whitened residual `r` and
+whitened calibration direction `a`, it minimizes `||r + a z||² + z²`. The
+direction is the modeled optical signal times its relative calibration
+uncertainty. The additive detector baseline remains fixed. The scale model
+is a local Gaussian approximation and uses a profile objective.
 
-Window-derived area, peak, and explicitly named ratio residuals can use a
-separate feature covariance. These residuals are dimensionless before
-whitening. A feature handled by this matrix is excluded from the corresponding
-scalar weight, avoiding duplicate use of the same information. Missing named
-features, including features removed by low-signal gating, are errors rather
-than silently shortened residual vectors.
+Automatically fitted gain and offset use the same selected pixels and
+whitening operator as the spectrum residual, including within-spectrum noise
+and any shared scale. Fixed weights give a weighted linear least-squares
+problem for these coefficients.
+Fixed instrument gain and baseline are already applied by the forward model
+and are not applied a second time by the inverse correction.
 
-To reduce the influence of extremely weak windows, the inverse objective can
-apply `window_min_relative_signal` and skip window-fit, area, and peak residuals
-when a window's measured signal is small relative to the strongest selected
-window in the same chord. The skipped window names are stored in the residual
-`aux` output for later analysis. Default is `0.02`.
+Predicted detector-bin averages are selected at matching measured pixel centers.
+The solver permits crops, subsets and CSV rounding, but rejects displaced grids;
+linear interpolation of coarse bin averages would change the observation operator.
+Window areas use the same native bins as the forward instrument. Sum each
+selected bin average times its width after local baseline correction. Window
+selection uses canonical centers and includes the complete width of each selected
+bin. Areas and ratios never integrate across missing bins.
 
-For wavelength-separated ratio diagnostics, the inverse objective can also fit
-an optional instrument-level gain tilt (`auto_gain_tilt_fit`) so the scalar
-gain model does not absorb broad spectral slope mismatch. The tilt term is
-optional and can be regularized by `gain_tilt_prior_weight/sigma`
-(defaults: `false`, `0.0`, `1.0`).
+Each ratio uses the measured numerator and denominator to determine support
+before optimization. Both windows must be covered by the same observation,
+and both features must be positive and above the pair's signal threshold for
+its metric. A ratio fit requires at least one supported pair.
+An undefined predicted ratio retains a penalty row during optimization.
+Sensitivity and profile calculations require defined measurement residuals at
+the points they evaluate.
+An observation may supply covariance on the natural-log ratio scale. The
+matrix replaces scalar weights for its named pairs, and every named pair
+must be supported by the measurement.
+A local baseline uses samples at both ends of the window and reserves at least
+one interior sample for the signal. If fewer than three valid pixels remain,
+the report retains the pixel count and leaves the features absent.
+With baseline subtraction disabled, one native pixel supports a peak and its
+own integrated signal. This area covers the observed pixel and cannot be
+interpreted as the full line power. Sampled curves without bin widths need
+at least two points for trapezoidal area.
 
 ### Regularization
 
 The current regularization is array smoothing on shell profiles. First- and
-second-order finite-difference penalties are supported. A prior or smoothing
+second-order finite-difference penalties are supported. The smoothing scale is
+the maximum absolute amplitude in the starting profile, or the fitted bounds'
+amplitude when the starting profile is zero. This scale stays fixed across all
+trial states. A prior or smoothing
 target must contain at least one fitted parameter; otherwise its residual is
 constant and configuration validation rejects it.
 
-### Why low-resolution EEDF inverse stops at bi-Maxwell
+### Prescribed tabulated EEDF
 
-At low spectral resolution, line overlap and local-gain ambiguity make arbitrary EEDF retrieval underconstrained. For that reason the code explicitly guards against unrestricted low-resolution tabulated-EEDF inversion.
+Tabulated EEDF samples are prescribed inputs. Inverse fits can vary other
+physical parameters conditional on that distribution. EEDF-shape fits use the
+available parameterized families.
 
-Fit results include a local finite-difference Jacobian summary built only from
-measurement residuals. It reports numerical rank, condition number, column
+### Measurement sensitivity
+
+Local measurement support uses a finite-difference Jacobian of the measurement
+residuals. The detailed audit reports rank, condition number, column
 norms, inactive parameters, and named right-singular-vector combinations.
 Priors and regularization are deliberately excluded so assumptions cannot make
-an experimentally invisible variable appear observable. Rank is local and
-scale-dependent; a full-rank but very ill-conditioned result is not a robust
-experimental determination. calibrated_absolute mode also refuses automatic
-gain and reports configuration prerequisites separately from the post-fit
-local-rank decision. relative_shape warns when electron-density scale is
-confounded with a fitted gain.
+an experimentally invisible variable appear observable. Columns are scaled by
+the configured optimizer-coordinate span. The tolerance for projected targets
+references their pre-projection magnitude. Bounded differences use valid
+one-sided points when a physical constraint prevents central differencing.
+If nearby predictions are unavailable, the fit reports unevaluated support.
+Numerical rank describes sensitivity near the fit. Practical precision also
+depends on conditioning, bounds, model assumptions and independent evidence.
 
-FitResult records the configured relative calibration uncertainty for every
-instrument. The Laplace covariance uses the complete objective Jacobian,
-including priors and regularization, and remains a local, conditional curvature
-estimate: it uses the configured measurement and calibration covariance as
-fixed and does not marginalize cross-section, model-discrepancy, or covariance
-hyperparameter uncertainty.
+Parameters marked `role: nuisance` are separated from target parameters in
+this measurement-only Jacobian. The reported `projected_target` summary uses
+an SVD basis to evaluate
+`(I - J_nuisance J_nuisance^+) J_target`. The audit also reports the full
+Jacobian summary at the top level. For automatically fitted gain and offset,
+the sensitivity calculation holds the fitted gain fixed and removes the gain
+and offset directions from whitened prediction changes before differencing.
+Changes at the numerical precision of the prediction do not create rank in
+this projection. The shared absolute calibration scale retains its profiled
+residual. Read the top-level summary when there are no explicit nuisance
+parameters.
 
-## Performance notes
+For a Jacobian with many more pixels than parameters, the decomposition uses
+an economy SVD; it does not allocate a square matrix in pixel space. For an
+underdetermined problem the right-null directions are retained so unresolved
+parameter combinations remain visible.
 
-This scaffold prioritizes clarity over speed, but several design choices already support future acceleration:
+### Focused nonlinear measurement profiles
 
-- shared energy grid
-- cached cross-section interpolation
-- separated geometry and instrument operators
-- decoupled physics blocks that can later be vectorized or JIT-compiled
+An optional post-fit diagnostic complements the local SVD without replacing
+it. For one explicitly selected target `psi`, OESCR evaluates
 
-## Extension targets for future performance work
+\[
+D_p(\psi)=\min_{\lambda}\left\|r_{\mathrm{measurement}}(\psi,\lambda)\right\|_2^2,
+\]
 
-- sparse CR matrix assembly
-- batched multi-zone rate evaluation
-- surrogate models for selected band emitters
-- JAX/Numba acceleration for repeated inverse runs
+where `lambda` contains every other fitted target and explicit nuisance
+parameter. The all-free reference and every conditional point use the existing
+fit masks and whitening but set `include_constraints=false`; score windows,
+priors, regularization, and gain priors are excluded. Automatically fitted
+gain and offset remain profiled inside the residual and are not added as a
+second parameter set.
+
+The implementation uses bounded local least-squares for the reference and
+each conditional point. Each point starts from the same all-free solution.
+It reports physical coordinates, conditional parameter
+values, convergence and active bounds. A negative
+`delta_measurement_sum_squares` exposes a conditional result below the local
+reference. A broad curve or a curve open at the bounds can remain practically
+unresolved even when the local Jacobian has full rank.
+
+The Laplace summary uses the SVD of the complete objective Jacobian,
+including priors and regularization. A fitted gain with a prior is projected
+using its joint data and prior direction. The summary requires pointwise `sigma` or spectral
+covariance for each contributing spectrum, or feature covariance covering every
+contributing log ratio. Relative fit weights and automatic residual scaling by
+signal variation still allow fitting and local sensitivity analysis. With those
+weights alone, the audit reports `uncertainty.status: not_evaluated`.
+Standard deviations and correlations with
+null-space overlap are undefined. Resolved values describe local conditional
+curvature under the configured measurement and calibration model. Cross-section,
+model discrepancy and covariance-hyperparameter uncertainty require separate
+evaluation.
+
+## Performance
+
+Compiled cases reuse energy grids, cross-section interpolation, intrinsic
+profiles and observation structure. Spectrum-only prediction is the inverse
+iteration path. The optional audit evaluates the final fitted state.

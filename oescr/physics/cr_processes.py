@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
+from math import isfinite, prod
 from typing import Any, Dict, Iterable, Mapping, Sequence
 
 import numpy as np
 
 from ..data.atomic_db import StateRegistry
-from ..io.yaml_loader import resolve_path
 from .rates import (
     REACTION_RATE_PLUGINS,
     RateCalculator,
+    ReactionRatePlugin,
     reaction_rate_from_spec,
     resolve_reaction_rate_spec,
 )
@@ -79,10 +80,13 @@ class CompiledReactionProcess:
     coefficient_unit: str
     coefficient: float | None = None
     rate_spec: Mapping[str, Any] | None = None
+    rate_plugin: ReactionRatePlugin | None = None
 
 
 @dataclass
 class CRProcessContribution:
+    """One evaluated transfer, loss, or fixed-density source in the CR system."""
+
     key: str
     id: str
     kind: str
@@ -94,12 +98,42 @@ class CRProcessContribution:
     effective_frequency_s_1: float
     colliders: tuple[str, ...]
     collider_densities_m3: Dict[str, float]
-    matrix: np.ndarray
-    rhs: np.ndarray
+    state_count: int
+    source_index: int | None
+    target_index: int | None
+    external_source_rate_m3_s: float
     cross_section: Dict[str, Any] | None = None
+
+    def _add_to_matrix(self, matrix: np.ndarray) -> None:
+        if self.source_index is None:
+            return
+        matrix[self.source_index, self.source_index] += self.effective_frequency_s_1
+        if self.target_index is not None:
+            matrix[self.target_index, self.source_index] -= self.effective_frequency_s_1
+
+    def _add_to_rhs(self, rhs: np.ndarray) -> None:
+        if self.source_index is None and self.target_index is not None:
+            rhs[self.target_index] += self.external_source_rate_m3_s
+
+    @property
+    def matrix(self) -> np.ndarray:
+        """Materialize this process's matrix contribution for inspection."""
+
+        matrix = np.zeros((self.state_count, self.state_count), dtype=float)
+        self._add_to_matrix(matrix)
+        return matrix
+
+    @property
+    def rhs(self) -> np.ndarray:
+        """Materialize this process's source vector for inspection."""
+
+        rhs = np.zeros(self.state_count, dtype=float)
+        self._add_to_rhs(rhs)
+        return rhs
 
     def diagnostic(self) -> Dict[str, Any]:
         result: Dict[str, Any] = {
+            "balance_key": self.key,
             "id": self.id,
             "kind": self.kind,
             "family": self.family,
@@ -126,13 +160,6 @@ class StateBalance:
 
     def as_dict(self) -> Dict[str, Any]:
         return asdict(self)
-
-
-def _resolve_rate_paths(case_cfg: Mapping[str, Any], spec: Mapping[str, Any]) -> Dict[str, Any]:
-    resolved = dict(spec)
-    if "cross_section_file" in resolved:
-        resolved["cross_section_file"] = str(resolve_path(case_cfg, str(resolved["cross_section_file"])))
-    return resolved
 
 
 def _compile_reaction_process(
@@ -171,9 +198,12 @@ def _compile_reaction_process(
             )
         if target_state is None:
             raise ValueError(f"Reaction '{reaction_id}' kind '{kind}' requires target_state.")
-        rate_spec = _resolve_rate_paths(case_cfg, resolve_reaction_rate_spec(reaction))
-        if validate_plugins:
-            REACTION_RATE_PLUGINS.validate(str(rate_spec["kind"]), rate_spec)
+        rate_spec = resolve_reaction_rate_spec(reaction, case_cfg=case_cfg)
+        rate_kind = str(rate_spec["kind"])
+        plugin = (
+            REACTION_RATE_PLUGINS.validate(rate_kind, rate_spec)
+            if validate_plugins else REACTION_RATE_PLUGINS.get(rate_kind)
+        )
         return CompiledReactionProcess(
             id=reaction_id,
             kind=kind,
@@ -183,6 +213,7 @@ def _compile_reaction_process(
             colliders=colliders,
             coefficient_unit=family.coefficient_unit,
             rate_spec=rate_spec,
+            rate_plugin=plugin,
         )
 
     assert family.coefficient_field is not None
@@ -239,24 +270,21 @@ def linear_transfer_contribution(
 ) -> CRProcessContribution:
     """Build one linear transfer/loss contribution in ``M n = b`` form."""
 
-    state_count = len(registry.solved_states)
-    matrix = np.zeros((state_count, state_count), dtype=float)
-    rhs = np.zeros(state_count, dtype=float)
-    source_solved = registry.is_solved(source_state)
-    target_solved = registry.is_solved(target_state)
-    if source_solved:
-        source_index = registry.index[source_state]
-        matrix[source_index, source_index] += effective_frequency_s_1
-        if target_solved:
-            assert target_state is not None
-            matrix[registry.index[target_state], source_index] -= effective_frequency_s_1
-    elif target_solved:
+    _require_nonnegative_finite(coefficient_value, process_id, "evaluated coefficient")
+    _require_nonnegative_finite(effective_frequency_s_1, process_id, "effective frequency")
+    if source_state == target_state:
+        raise ValueError(f"Process '{process_id}' source and target states must differ.")
+    source_index = registry.index.get(source_state)
+    target_index = registry.index.get(target_state) if target_state is not None else None
+    external_source_rate = 0.0
+    if source_index is None:
+        if target_index is None:
+            raise ValueError(f"Process '{process_id}' must connect to at least one solved state.")
         if external_source_density_m3 is None:
             raise ValueError(f"Process '{process_id}' requires external density for '{source_state}'.")
-        assert target_state is not None
-        rhs[registry.index[target_state]] += effective_frequency_s_1 * external_source_density_m3
-    else:
-        raise ValueError(f"Process '{process_id}' must connect to at least one solved state.")
+        _require_nonnegative_finite(external_source_density_m3, process_id, f"external density '{source_state}'")
+        external_source_rate = effective_frequency_s_1 * external_source_density_m3
+        _require_nonnegative_finite(external_source_rate, process_id, "volumetric source rate")
     return CRProcessContribution(
         key=key,
         id=process_id,
@@ -269,18 +297,24 @@ def linear_transfer_contribution(
         effective_frequency_s_1=effective_frequency_s_1,
         colliders=tuple(colliders),
         collider_densities_m3=dict(collider_densities_m3),
-        matrix=matrix,
-        rhs=rhs,
+        state_count=len(registry.solved_states),
+        source_index=source_index,
+        target_index=target_index,
+        external_source_rate_m3_s=external_source_rate,
         cross_section=dict(cross_section) if cross_section is not None else None,
     )
 
 
-def _external_density(external_densities: Mapping[str, float], name: str, process_id: str) -> float:
+def _require_nonnegative_finite(value: float, process_id: str, quantity: str) -> None:
+    if not isfinite(value) or value < 0.0:
+        raise ValueError(f"Process '{process_id}' {quantity} must be finite and non-negative.")
+
+
+def require_external_density(external_densities: Mapping[str, float], name: str, process_id: str) -> float:
     if name not in external_densities:
         raise ValueError(f"Process '{process_id}' requires missing external density '{name}'.")
     value = float(external_densities[name])
-    if not np.isfinite(value) or value < 0.0:
-        raise ValueError(f"Process '{process_id}' external density '{name}' must be finite and non-negative.")
+    _require_nonnegative_finite(value, process_id, f"external density '{name}'")
     return value
 
 
@@ -290,36 +324,35 @@ def assemble_reaction_process(
     rate_calculator: RateCalculator,
     external_densities: Mapping[str, float],
     eedf_pdf: np.ndarray,
+    *,
+    include_cross_section_coverage: bool = True,
 ) -> CRProcessContribution:
     """Evaluate one compiled reaction and return its exact matrix/RHS contribution."""
 
     collider_names = ("e",) if process.family == "electron_impact" else process.colliders
-    collider_values = [
-        _external_density(external_densities, name, process.id) for name in collider_names
-    ]
+    collider_values = [require_external_density(external_densities, name, process.id) for name in collider_names]
     collider_densities = dict(zip(collider_names, collider_values, strict=True))
     if process.rate_spec is not None:
-        coefficient = reaction_rate_from_spec(
-            rate_calculator,
-            process.rate_spec,
-            eedf_pdf,
-            validate=False,
+        coefficient = (
+            process.rate_plugin.rate(rate_calculator, process.rate_spec, eedf_pdf)
+            if process.rate_plugin is not None
+            else reaction_rate_from_spec(rate_calculator, process.rate_spec, eedf_pdf, validate=False)
         )
     else:
         assert process.coefficient is not None
         coefficient = process.coefficient
-    if not np.isfinite(coefficient) or coefficient < 0.0:
-        raise ValueError(f"Process '{process.id}' evaluated coefficient must be finite and non-negative.")
-    effective_frequency = coefficient * float(np.prod(collider_values, dtype=float))
-    if not np.isfinite(effective_frequency):
-        raise ValueError(f"Process '{process.id}' effective frequency is not finite.")
+    effective_frequency = prod(collider_values, start=coefficient)
 
     source_density = None
     if not registry.is_solved(process.source_state):
-        source_density = _external_density(external_densities, process.source_state, process.id)
+        source_density = require_external_density(external_densities, process.source_state, process.id)
 
     cross_section = None
-    if process.rate_spec is not None and process.rate_spec.get("kind") == "cross_section_file":
+    if (
+        include_cross_section_coverage
+        and process.rate_spec is not None
+        and process.rate_spec.get("kind") == "cross_section_file"
+    ):
         cross_section = rate_calculator.cross_section_coverage(
             str(process.rate_spec["cross_section_file"]),
             eedf_pdf,
@@ -349,9 +382,56 @@ def sum_process_contributions(
     matrix = np.zeros((state_count, state_count), dtype=float)
     rhs = np.zeros(state_count, dtype=float)
     for contribution in contributions:
-        matrix += contribution.matrix
-        rhs += contribution.rhs
+        contribution._add_to_matrix(matrix)
+        contribution._add_to_rhs(rhs)
     return matrix, rhs
+
+
+def require_steady_state_sink_paths(
+    contributions: Iterable[CRProcessContribution], state_ids: Sequence[str],
+) -> None:
+    """Require each solved state to be able to transfer population out of the system."""
+
+    predecessors: list[list[int]] = [[] for _ in state_ids]
+    reachable = [False] * len(state_ids)
+    frontier: list[int] = []
+    for contribution in contributions:
+        source, target = contribution.source_index, contribution.target_index
+        if source is None or contribution.effective_frequency_s_1 == 0.0:
+            continue
+        if target is not None:
+            predecessors[target].append(source)
+        elif not reachable[source]:
+            reachable[source] = True
+            frontier.append(source)
+
+    while frontier:
+        for predecessor in predecessors[frontier.pop()]:
+            if not reachable[predecessor]:
+                reachable[predecessor] = True
+                frontier.append(predecessor)
+
+    closed = [state_id for state_id, found in zip(state_ids, reachable, strict=True) if not found]
+    if closed:
+        raise ValueError(
+            "CR population system has no unique steady-state solution; "
+            f"solved states cannot reach a positive population loss: {', '.join(closed)}."
+        )
+
+
+def require_steady_state_particle_balance(
+    contributions: Iterable[CRProcessContribution], populations_m3: np.ndarray,
+) -> None:
+    """Check external source and loss before rounding in the assembled diagonal."""
+    inflow = 0.0
+    outflow = 0.0
+    for process in contributions:
+        if process.source_index is None:
+            inflow += process.external_source_rate_m3_s
+        elif process.target_index is None:
+            outflow += process.effective_frequency_s_1 * float(populations_m3[process.source_index])
+    if not (isfinite(inflow) and isfinite(outflow)) or abs(inflow - outflow) > 1.0e-8 * max(inflow, outflow):
+        raise ValueError("CR steady-state solution could not conserve the external particle balance.")
 
 
 def build_state_balances(
@@ -359,30 +439,28 @@ def build_state_balances(
     populations_m3: np.ndarray,
     registry: StateRegistry,
 ) -> Dict[str, StateBalance]:
-    """Convert matrix contributions into per-state volumetric source/loss rates."""
+    """Attribute each process's volumetric flux to its solved endpoints."""
+
+    sources: Dict[str, Dict[str, float]] = {state_id: {} for state_id in registry.solved_states}
+    losses: Dict[str, Dict[str, float]] = {state_id: {} for state_id in registry.solved_states}
+    for contribution in contributions:
+        if contribution.source_index is None:
+            flux = contribution.external_source_rate_m3_s
+        else:
+            flux = contribution.effective_frequency_s_1 * float(populations_m3[contribution.source_index])
+            if flux > 0.0:
+                losses[contribution.source_state][contribution.key] = flux
+        if contribution.target_index is not None and flux > 0.0:
+            assert contribution.target_state is not None
+            sources[contribution.target_state][contribution.key] = flux
 
     balances: Dict[str, StateBalance] = {}
-    for state_id, state_index in registry.index.items():
-        sources: Dict[str, float] = {}
-        losses: Dict[str, float] = {}
-        for contribution in contributions:
-            source_rate = float(contribution.rhs[state_index])
-            for source_index, population in enumerate(populations_m3):
-                if source_index == state_index:
-                    continue
-                source_rate += max(-float(contribution.matrix[state_index, source_index]), 0.0) * float(population)
-            loss_rate = max(float(contribution.matrix[state_index, state_index]), 0.0) * float(
-                populations_m3[state_index]
-            )
-            if source_rate > 0.0:
-                sources[contribution.key] = source_rate
-            if loss_rate > 0.0:
-                losses[contribution.key] = loss_rate
-        total_source = float(sum(sources.values()))
-        total_loss = float(sum(losses.values()))
+    for state_id in registry.solved_states:
+        total_source = float(sum(sources[state_id].values()))
+        total_loss = float(sum(losses[state_id].values()))
         balances[state_id] = StateBalance(
-            sources_m3_s=sources,
-            losses_m3_s=losses,
+            sources_m3_s=sources[state_id],
+            losses_m3_s=losses[state_id],
             total_source_m3_s=total_source,
             total_loss_m3_s=total_loss,
             net_m3_s=total_source - total_loss,

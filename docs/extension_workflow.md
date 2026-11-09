@@ -49,7 +49,7 @@ reduced OESCR model and does not introduce global chemistry.
 
 ## ID and override policy
 
-Pack composition is append-only in v1. A namespace prefixes pack-local IDs and
+Pack composition appends each selected pack. A namespace prefixes pack-local IDs and
 rewrites their internal state references; external collider and source-density
 keys remain unchanged. Duplicate IDs after namespacing are errors and are
 never silently overwritten.
@@ -59,37 +59,17 @@ remove its case entry and select a replacement pack. To retain two variants in
 one process, give them distinct namespaces. This policy keeps the compiled
 model unambiguous and avoids order-dependent configuration behavior.
 
-## When a plugin is actually required
-
-Use the registries exposed by `oescr.api`. Every plugin supplies a stable
-`kind`, description, plugin-local JSON Schema, and the group-specific execution
-method.
-
-| Changed equation | Implementation owner | Registry / base contract | Configuration selector |
-|---|---|---|---|
-| EEDF shape | `oescr/physics/eedf.py` | `EEDF_PLUGINS` / `EEDFPlugin.build_pdf` | `eedf.kind` plus `eedf.zones` |
-| Reaction-rate law | `oescr/physics/rates.py` | `REACTION_RATE_PLUGINS` / rate plugin | reaction or band rate specification |
-| Band photon production or contour | `oescr/physics/bands.py` | `BAND_EMISSION_PLUGINS` or `BAND_PROFILE_PLUGINS` | `bands[].kind` or `profile_kind` |
-| Geometry projection | `oescr/geometry/plugin.py` | `GEOMETRY_PLUGINS` / geometry plugin | `geometry.mode` |
-| Throughput | `oescr/instrument/throughput.py` | `THROUGHPUT_PLUGINS` | `instruments[].throughput.kind` |
-| Line-spread function | `oescr/instrument/lsf.py` | `LSF_PLUGINS` | `instruments[].lsf.kind` |
-| Baseline | `oescr/instrument/baseline.py` | `BASELINE_PLUGINS` | `instruments[].baseline.kind` |
-
-Do not add a new workflow branch for a plugin. Registration, local validation,
-and one public-YAML test should be enough. A new physical quantity also needs
-an analytic or conservation test and an explicit output basis/unit.
-
 ## Verification
 
 For the composed Ar/O example, run:
 
 ```text
-python scripts/validate_yaml.py case examples/case_truth_cf4_o2_ar.yaml
-python scripts/run_forward.py examples/case_truth_cf4_o2_ar.yaml --out multigas_output
+oescr forward examples/case_truth_cf4_o2_ar.yaml --out multigas_output --audit
 pytest tests/test_model_contracts.py -q
 ```
 
 The regression test checks namespace isolation, two-pack provenance, internal
 reference rewriting, pack-relative cross-section rebasing, and duplicate-ID
 rejection. Forward diagnostics provide the final cross-section hash and EEDF
-coverage used by the calculation.
+coverage used by the calculation. For a change to the governing equation, use
+the [plugin interfaces](plugin_interfaces.md).

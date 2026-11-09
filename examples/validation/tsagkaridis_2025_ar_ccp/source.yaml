@@ -1,0 +1,21 @@
+dataset_id: tsagkaridis_2025_ar_ccp_figure5
+measurement_basis: absolute_excited_state_population_m-3
+source:
+  citation: >-
+    M. Tsagkaridis et al., Modeling of low-temperature argon plasma in
+    capacitively-coupled glow discharges with a collisional-radiative model,
+    Plasma Sources Science and Technology 34 (2025) 105013, Figure 5.
+  doi: 10.1088/1361-6595/ae0c33
+  pdf_url: https://oa.tib.eu/renate/server/api/core/bitstreams/42ca472f-5b86-4f27-a159-e5beefde34b3/content
+  pdf_sha256: 8fcb804078435164b7d77eed0974306349b7b1dcd8204d4dc53943c5b7788eea
+  license: CC-BY-4.0
+  measurement_article_doi: 10.1088/1361-6463/ade9d1
+  measurement_repository_doi: 10.18738/T8/XSMKHN
+artifact:
+  file: figure_5_populations.csv
+  sha256_lf: 73d6798cb2834caeb83f9f031fb765def87273b3ea88b192ccfd88e8add213a9
+  pdf_page: 15
+  printed_page: 14
+  embedded_image_size_px: [1253, 1577]
+  digitization_margin_px: 2
+model_pack: ../../data/species_packs/ar_4p_six_kernel_candidate.yaml

@@ -1,0 +1,21 @@
+files:
+- file: forward_truth/cl2_benchmark_scan_chord_0.csv
+  sha256: b9298f98c3fc33a12cfcf6542aa6d3defaab8043aa7e223fa7a1769f8b663bb2
+- file: forward_truth/cl2_benchmark_scan_chord_1.csv
+  sha256: 2e433558f5a23b0cfcae50b3267b6b9b3f3b675ae75e72fcd004fa5506771ba3
+- file: forward_truth/cl2_benchmark_scan_chord_2.csv
+  sha256: 2378cf04affd904718b55f79ab39f4ca7b3c7b789780a07ea9b6a93d3754b987
+- file: forward_truth/cl2_benchmark_scan_chord_3.csv
+  sha256: f70ae2a6a2e908f6c21d512713817db1638716d89a6432f68018f9267201a3f5
+- file: forward_truth/cl2_benchmark_scan_chord_4.csv
+  sha256: c4296761ee4c82eb85531bfa9d76e10bff3aa0aba43a32b75ed0d09b5692b9b6
+- file: measurements/chord_0.csv
+  sha256: dd556b435b7a46aba0c751e9ebf2bf7d9fdd135cd7ef3aa6ded8999bdac93855
+- file: measurements/chord_1.csv
+  sha256: fda0babef548eafcf95d306a09ee0e4a3cc4a7932358f0136a76c859ac7d9097
+- file: measurements/chord_2.csv
+  sha256: 6cd7b17a01c6b5d0b27f65c60252bf2847acd9206554a99056a10485c5a50a14
+- file: measurements/chord_3.csv
+  sha256: d0ab593d53778ac41ae4a7e1cacb13bf9ddffb0a261d664e1bfb2e39532c23f7
+- file: measurements/chord_4.csv
+  sha256: 36d9002ff5538a98fb627fbc06f286a736d9533fba08c7692f55caf41fa760ff

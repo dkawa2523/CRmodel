@@ -1,0 +1,71 @@
+dataset_id: yuk_2026_spoes_native_pixels
+measurement_basis: relative_detector_signal
+reference_group: normal_before
+source:
+  citation: 'Youngjun Yuk (2026), Data and Code for: Mutual Information-Based Wavelength
+    Selection for Micro-Leak Detection in N2 Semiconductor Process Environments, Mendeley
+    Data, v1.'
+  doi: 10.17632/9gy9v3h4mp.1
+  url: https://data.mendeley.com/datasets/9gy9v3h4mp/1
+  license: CC-BY-4.0
+  spectrum_csv:
+    file: Wavelength_Select_N2_2.csv
+    download_url: https://data.mendeley.com/public-files/datasets/9gy9v3h4mp/files/efb695c1-5b76-4fd5-a76b-e3d6dcaa8c0d/file_downloaded
+    sha256: b61a3cce155397d820866401a42b49a55941e4964b3afe334254fde32ebfa08e
+  labels_xlsx:
+    file: Leak_timing _Labeling.xlsx
+    download_url: https://data.mendeley.com/public-files/datasets/9gy9v3h4mp/files/6cafd83d-c15b-40b8-aade-d9ab02a5106c/file_downloaded
+    sha256: 4c05ac1e6984eb911b30d6479efebb38aa44cea0144560566b3340c5da9d69f6
+acquisition:
+  process_gas: N2
+  process_flow_sccm: 2500
+  process_pressure_Torr: 2.5
+  optical_resolution_nm: 0.95
+  sample_period_s: 0.5
+  exported_wavelength_rows: 1937
+  observed_detector_ceiling: 65535
+  spectral_response: unavailable
+feature_windows:
+  - label: NO_gamma_245.2
+    center_nm: 245.2
+    half_width_nm: 1.5
+frames:
+  normal_before:
+  - file: normal_before_1.csv
+    sha256_lf: 5cb0cf8c248703832ee072c8c1adbd2da41cef00a2e12f3b26b429cdc26f18f4
+    label_row_1based: 8100
+    source_csv_column_1based: 1155
+    timestamp: 13:20:56:485
+    source_leak_label: 0.0
+  - file: normal_before_2.csv
+    sha256_lf: a2a0c343eeef23a1083fe26b1b0dd5506d7d248e18355574e38fabd4ea157772
+    label_row_1based: 8500
+    source_csv_column_1based: 1555
+    timestamp: 13:24:16:485
+    source_leak_label: 0.0
+  leak:
+  - file: leak_1.csv
+    sha256_lf: e318dc7748436e7521dc3d3d4d5edba8dd9abff6d6663cc42a13db0f253726c5
+    label_row_1based: 9200
+    source_csv_column_1based: 2255
+    timestamp: 13:30:06:485
+    source_leak_label: 0.2
+  - file: leak_2.csv
+    sha256_lf: 777d76091a9b3e9f2d50bb692d2dbae9b5ed23f2b6d9319b6a032d0ff851e4fe
+    label_row_1based: 9600
+    source_csv_column_1based: 2655
+    timestamp: 13:33:26:486
+    source_leak_label: 0.2
+  normal_after:
+  - file: normal_after_1.csv
+    sha256_lf: ca2510d0ea7365be4dd1ac092b7410ecf3fafdd3b60ebf579b18893001ce1d0b
+    label_row_1based: 10400
+    source_csv_column_1based: 3455
+    timestamp: 13:40:06:486
+    source_leak_label: 0.0
+  - file: normal_after_2.csv
+    sha256_lf: be6eb4e07d10d961b320493b4fbfef7dde9ec2fd29810c437e3c2441a2744951
+    label_row_1based: 10800
+    source_csv_column_1based: 3855
+    timestamp: 13:43:26:485
+    source_leak_label: 0.0

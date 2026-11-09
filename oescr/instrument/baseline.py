@@ -29,6 +29,10 @@ class _ConstantBaseline(BaselinePlugin):
         "additionalProperties": False,
     }
 
+    def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
+        if not np.isfinite(float(cfg["offset"])):
+            raise ValueError("Instrument baseline offset must be finite.")
+
     def evaluate(self, cfg: Mapping[str, Any], wavelength_nm: np.ndarray) -> np.ndarray:
         return np.full_like(wavelength_nm, float(cfg["offset"]))
 
@@ -45,6 +49,10 @@ class _PolynomialBaseline(BaselinePlugin):
         },
         "additionalProperties": False,
     }
+
+    def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
+        if not np.isfinite(np.asarray(cfg["coefficients"], dtype=float)).all():
+            raise ValueError("Instrument baseline coefficients must be finite.")
 
     def evaluate(self, cfg: Mapping[str, Any], wavelength_nm: np.ndarray) -> np.ndarray:
         coeffs = list(cfg["coefficients"])
@@ -70,16 +78,3 @@ def normalize_baseline_config(inst_cfg: Mapping[str, Any]) -> Dict[str, Any]:
     if base["kind"] == "constant":
         base.setdefault("offset", 0.0)
     return base
-
-
-def evaluate_baseline(
-    inst_cfg: Dict[str, Any],
-    wavelength_nm: np.ndarray,
-    *,
-    validate: bool = True,
-) -> np.ndarray:
-    spec = normalize_baseline_config(inst_cfg)
-    plugin = BASELINE_PLUGINS.get(str(spec["kind"]))
-    if validate:
-        plugin.validate_config(spec)
-    return plugin.evaluate(spec, wavelength_nm)

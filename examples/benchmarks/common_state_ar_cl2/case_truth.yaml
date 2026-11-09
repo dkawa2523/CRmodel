@@ -1,4 +1,7 @@
-plasma_mode: te
+eedf:
+  kind: te_maxwell
+  zones:
+    - {te_eV: 4.0}
 emission_mode: physical
 metadata:
   benchmark_role: synthetic common-state recovery
@@ -20,14 +23,11 @@ geometry:
   mode: axisym_shell
   chamber_radius_m: 0.05
   chamber_height_m: 0.08
-  z_m: 0.0
   chord_r_m: [0.0]
   n_shells: 1
 
 plasma_state:
-  te_eedf_kind: maxwell
   ne_shells_m3: [1.6e16]
-  te_shells_eV: [4.0]
   metastables: {}
   radicals:
     Cl: [2.0e19]
@@ -36,9 +36,7 @@ residuals:
   mode: "off"
   species_density_m3: {}
 
-wall:
-  gamma: {}
-  priors: {}
+wall: {model: none}
 
 species_packs:
   - yaml_file: ../../data/species_packs/ar_2p1_2p6_nist.yaml
@@ -58,14 +56,6 @@ reactions:
     cross_section_file: ../../data/cross_sections_curated/ar/Ar_ground_to_4p_2p6_curated.csv
 transitions: []
 bands: []
-
-diagnostics:
-  window_registry: null
-  quality:
-    enabled: true
-    on_error: report
-  convergence:
-    enabled: false
 
 instruments:
   - &line_instrument

@@ -8,164 +8,81 @@ The validation stack is intentionally layered:
 
 from __future__ import annotations
 
+from copy import deepcopy
 from typing import Any, Dict, Iterable, Mapping
 
 import numpy as np
 
-from ..geometry.plugin import GEOMETRY_PLUGINS
-from ..instrument.baseline import BASELINE_PLUGINS
-from ..instrument.calibration import CalibrationTransform
-from ..instrument.lsf import LSF_PLUGINS
-from ..instrument.spec import normalize_instrument_config
-from ..instrument.throughput import THROUGHPUT_PLUGINS
 from ..physics.bands import BAND_EMISSION_PLUGINS, BAND_PROFILE_PLUGINS, resolve_band_profile_spec
-from ..physics.cr_processes import compile_reaction_processes
-from ..physics.eedf import EEDF_PLUGINS, resolve_eedf_plugin_spec
-from ..physics.quality import validate_diagnostic_config
+from ..physics.cr_processes import REACTION_FAMILIES, CompiledReactionProcess, compile_reaction_processes
+from ..physics.eedf import EEDF_PLUGINS, resolve_eedf_plugin_spec, validate_energy_grid_limits
 from ..physics.rates import REACTION_RATE_PLUGINS, resolve_reaction_rate_spec
+from ..physics.residuals import resolve_external_densities
 from ..physics.trapping import TRAPPING_PLUGINS, resolve_trapping_spec
 from ..physics.wall import WALL_LOSS_PLUGINS, resolve_gamma, resolve_wall_model_kind
-from .pathmap import get_path
-from .schema import validate_document
-from .species_packs import compose_species_packs
-
-VALID_PLASMA_MODES = {"te", "eedf_bimaxwell", "eedf_tabulated"}
+from ..plugins import PluginBase
+from .normalize import RATIO_INFERENCE_MODES
+from .pathmap import get_path, path_tokens, set_path
+from .schema import ConfigSchemaError, validate_document
 
 
 class ConfigSemanticError(ValueError):
     pass
 
 
-def _validate_unique_ids(items: Iterable[Mapping[str, Any]], section: str, *, required: bool = True) -> None:
+_RATE_BAND_KINDS = {"effective_excitation_band", "electron_impact_photon_band"}
+
+
+def _validate_unique_ids(items: Iterable[Mapping[str, Any]], section: str) -> None:
     seen: set[str] = set()
-    for index, item in enumerate(items):
-        raw_id = item.get("id")
-        if raw_id is None:
-            if required:
-                raise ConfigSemanticError(f"{section}[{index}] requires an id.")
-            continue
-        item_id = str(raw_id)
+    for item in items:
+        item_id = item["id"]
         if item_id in seen:
             raise ConfigSemanticError(f"Duplicate {section} id: {item_id}")
         seen.add(item_id)
 
 
-def validate_case_structural(cfg: Dict[str, Any]) -> None:
-    composed, _ = compose_species_packs(cfg)
-    validate_document(composed, "case")
-
-
-def validate_inverse_structural(cfg: Dict[str, Any]) -> None:
-    validate_document(cfg, "inverse")
-
-
-def validate_project_structural(cfg: Dict[str, Any]) -> None:
-    validate_document(cfg, "project")
-
-
-def validate_instrument_config(inst_cfg: Dict[str, Any]) -> None:
-    validate_document(inst_cfg, "instrument")
-    spec = normalize_instrument_config(inst_cfg)
-    THROUGHPUT_PLUGINS.validate(str(spec["throughput"]["kind"]), spec["throughput"])
-    LSF_PLUGINS.validate(str(spec["lsf"]["kind"]), spec["lsf"])
-    BASELINE_PLUGINS.validate(str(spec["baseline"]["kind"]), spec["baseline"])
-    CalibrationTransform.from_instrument_config(spec)
-
-
-def validate_window_registry(cfg: Dict[str, Any]) -> None:
-    validate_document(cfg, "windows")
-
-
-def _check_shell_length(name: str, values: Iterable[Any], expected: int) -> None:
-    n = len(list(values))
+def _check_shell_length(name: str, values: Any, expected: int) -> None:
+    if not isinstance(values, (list, tuple, np.ndarray)) or (
+        isinstance(values, np.ndarray) and values.ndim != 1
+    ):
+        raise ConfigSemanticError(f"{name} must be an array with one entry per zone.")
+    n = len(values)
     if n != expected:
         raise ConfigSemanticError(f"{name} length {n} does not match geometry.n_shells={expected}.")
 
 
-def _validate_legacy_eedf_zone_arrays(
-    case_cfg: Mapping[str, Any],
-    plasma_state: Mapping[str, Any],
-    n_shells: int,
-) -> None:
-    mode = case_cfg.get("plasma_mode", "te")
-    if mode == "te" and "te_shells_eV" in plasma_state:
-        _check_shell_length("plasma_state.te_shells_eV", plasma_state["te_shells_eV"], n_shells)
-    if mode == "te" and plasma_state.get("te_eedf_kind") == "bi_maxwell":
-        if "te_bimaxwell_shells" not in plasma_state:
-            raise ConfigSemanticError(
-                "plasma_state.te_bimaxwell_shells is required when te_eedf_kind=bi_maxwell."
-            )
-        _check_shell_length(
-            "plasma_state.te_bimaxwell_shells", plasma_state["te_bimaxwell_shells"], n_shells
-        )
-    if mode == "eedf_bimaxwell":
-        if "eedf_bimaxwell_shells" not in plasma_state:
-            raise ConfigSemanticError("plasma_state.eedf_bimaxwell_shells is required for eedf_bimaxwell mode.")
-        _check_shell_length(
-            "plasma_state.eedf_bimaxwell_shells", plasma_state["eedf_bimaxwell_shells"], n_shells
-        )
-    if mode == "eedf_tabulated":
-        if "eedf_tabulated_shells" not in plasma_state:
-            raise ConfigSemanticError("plasma_state.eedf_tabulated_shells is required for eedf_tabulated mode.")
-        _check_shell_length(
-            "plasma_state.eedf_tabulated_shells", plasma_state["eedf_tabulated_shells"], n_shells
-        )
-
-
-def _validate_external_density_arrays(
-    case_cfg: Mapping[str, Any],
-    plasma_state: Mapping[str, Any],
-    n_shells: int,
-) -> None:
-    for group_name in ("metastables", "radicals"):
-        for species, arr in plasma_state.get(group_name, {}).items():
-            _check_shell_length(f"plasma_state.{group_name}.{species}", arr, n_shells)
-    residuals = case_cfg.get("residuals", {})
-    if residuals.get("mode", "off") != "off":
-        for species, arr in residuals.get("species_density_m3", {}).items():
-            if isinstance(arr, list):
-                _check_shell_length(f"residuals.species_density_m3.{species}", arr, n_shells)
-
-
-def _validate_zone_arrays(case_cfg: Mapping[str, Any]) -> None:
-    n_shells = int(case_cfg.get("geometry", {}).get("n_shells", 1))
-    plasma_state = case_cfg.get("plasma_state", {})
-    if "ne_shells_m3" in plasma_state:
-        _check_shell_length("plasma_state.ne_shells_m3", plasma_state["ne_shells_m3"], n_shells)
-    if "eedf" in case_cfg:
-        _check_shell_length("eedf.zones", case_cfg["eedf"].get("zones", []), n_shells)
-    else:
-        _validate_legacy_eedf_zone_arrays(case_cfg, plasma_state, n_shells)
-    _validate_external_density_arrays(case_cfg, plasma_state, n_shells)
+def prepare_case_runtime_densities(cfg: Mapping[str, Any]) -> list[dict[str, float]]:
+    """Apply the same zone shape and density ownership rules to new and reused state."""
+    n_shells = int(cfg.get("geometry", {}).get("n_shells", 1))
+    _check_shell_length("eedf.zones", cfg.get("eedf", {}).get("zones", []), n_shells)
+    try:
+        return resolve_external_densities(cfg, n_shells)
+    except ValueError as exc:
+        raise ConfigSemanticError(str(exc)) from exc
 
 
 def _validate_eedf_plugins(case_cfg: Mapping[str, Any]) -> None:
     n_shells = int(case_cfg.get("geometry", {}).get("n_shells", 1))
     for zone_idx in range(n_shells):
-        spec = resolve_eedf_plugin_spec(dict(case_cfg), zone_idx)
+        spec = resolve_eedf_plugin_spec(case_cfg, zone_idx)
         EEDF_PLUGINS.validate(str(spec["kind"]), spec)
 
 
-def _validate_reaction_processes(case_cfg: Mapping[str, Any]) -> None:
+def _validated_reaction_processes(
+    case_cfg: Mapping[str, Any], external_like: set[str],
+) -> tuple[CompiledReactionProcess, ...]:
     states = {str(item["id"]): bool(item.get("solve", True)) for item in case_cfg.get("states", [])}
     solved_states = {state_id for state_id, solved in states.items() if solved}
-    external_like = set(case_cfg.get("gas_mixture", {}).get("fractions", {}).keys())
-    external_like |= set(case_cfg.get("plasma_state", {}).get("metastables", {}).keys())
-    external_like |= set(case_cfg.get("plasma_state", {}).get("radicals", {}).keys())
-    residuals = case_cfg.get("residuals", {})
-    if residuals.get("mode", "off") != "off":
-        external_like |= set(residuals.get("species_density_m3", {}).keys())
-    external_like.add("e")
     try:
-        compile_reaction_processes(case_cfg, validate_plugins=True)
+        reactions = compile_reaction_processes(case_cfg)
     except (KeyError, TypeError, ValueError) as exc:
         raise ConfigSemanticError(str(exc)) from exc
 
-    for rxn in case_cfg.get("reactions", []):
-        reaction_id = str(rxn.get("id", "<unknown>"))
-        source = str(rxn["source_state"])
-        target_value = rxn.get("target_state")
-        target = str(target_value) if target_value is not None else None
+    for reaction in reactions:
+        reaction_id = reaction.id
+        source = reaction.source_state
+        target = reaction.target_state
         if source not in solved_states and source not in external_like:
             if source in states:
                 detail = "is declared solve=false but has no external density"
@@ -183,22 +100,40 @@ def _validate_reaction_processes(case_cfg: Mapping[str, Any]) -> None:
             raise ConfigSemanticError(
                 f"Reaction '{reaction_id}' must connect to at least one solved state."
             )
-        for collider in rxn.get("colliders", []):
+        for collider in reaction.colliders:
             if collider not in external_like:
                 raise ConfigSemanticError(
                     f"Reaction '{reaction_id}' collider '{collider}' must be an externally supplied density; "
                     "coupling solved-state colliders would make the current CR system nonlinear."
                 )
+    return reactions
 
 
-def _validate_transition_plugins(case_cfg: Mapping[str, Any]) -> None:
-    known_states = {st["id"] for st in case_cfg.get("states", [])}
+def _validate_transition_plugins(case_cfg: Mapping[str, Any], external_names: set[str]) -> None:
+    states = {str(st["id"]): bool(st.get("solve", True)) for st in case_cfg.get("states", [])}
     for tr in case_cfg.get("transitions", []):
-        if tr["upper"] not in known_states:
+        wavelength = float(tr["wavelength_nm"])
+        if not np.isfinite(wavelength) or wavelength <= 0.0:
+            raise ConfigSemanticError(f"Transition '{tr.get('id', tr['upper'])}' wavelength_nm must be finite and positive.")
+        if tr["upper"] not in states:
             raise ConfigSemanticError(f"Transition '{tr.get('id', tr['upper'])}' upper state unknown: {tr['upper']}")
+        if not states[tr["upper"]] and tr["upper"] not in external_names:
+            raise ConfigSemanticError(
+                f"Transition '{tr.get('id', tr['upper'])}' fixed upper state '{tr['upper']}' "
+                "requires an externally supplied density."
+            )
         if tr["upper"] == tr["lower"]:
             raise ConfigSemanticError(
                 f"Transition '{tr.get('id', tr['upper'])}' upper and lower states must differ."
+            )
+        lower = tr["lower"]
+        terminal = tr.get("lower_is_terminal", False)
+        if terminal and states.get(lower, False):
+            raise ConfigSemanticError(f"Transition '{tr['id']}' cannot declare solved lower state '{lower}' terminal.")
+        if lower not in states and lower not in external_names and not terminal:
+            raise ConfigSemanticError(
+                f"Transition '{tr['id']}' lower state '{lower}' is unknown; "
+                "declare lower_is_terminal: true for an intentionally untracked state."
             )
         spec = resolve_trapping_spec(tr)
         TRAPPING_PLUGINS.validate(str(spec["kind"]), spec)
@@ -208,9 +143,11 @@ def _validate_transition_plugins(case_cfg: Mapping[str, Any]) -> None:
                 raise ConfigSemanticError(
                     f"Transition '{tr.get('id', tr['upper'])}' profile kind must be 'gaussian' in the current implementation."
                 )
+            if not 0.0 < float(prof.get("fwhm_nm", 0.02)) < np.inf:
+                raise ConfigSemanticError(f"Transition '{tr['id']}' profile width must be finite and positive.")
 
 
-def _validate_band_plugins(case_cfg: Mapping[str, Any]) -> None:
+def _validate_band_plugins(case_cfg: Mapping[str, Any], available_sources: set[str]) -> None:
     emission_mode = str(case_cfg.get("emission_mode", "physical"))
     empirical_kinds = {"effective_excitation_band", "effective_density_band"}
     empirical_ids = [
@@ -224,67 +161,34 @@ def _validate_band_plugins(case_cfg: Mapping[str, Any]) -> None:
             f"affected bands: {', '.join(empirical_ids)}."
         )
 
-    ps = case_cfg.get("plasma_state", {})
-    available_sources = {"e"}
-    available_sources |= set(ps.get("metastables", {}).keys())
-    available_sources |= set(ps.get("radicals", {}).keys())
-    available_sources |= set(case_cfg.get("gas_mixture", {}).get("fractions", {}).keys())
     for band in case_cfg.get("bands", []):
         BAND_EMISSION_PLUGINS.validate(str(band["kind"]), band)
-        if str(band["kind"]) in {"effective_excitation_band", "electron_impact_photon_band"}:
+        if str(band["kind"]) in _RATE_BAND_KINDS:
             rate_spec = resolve_reaction_rate_spec(band)
             REACTION_RATE_PLUGINS.validate(str(rate_spec["kind"]), rate_spec)
-        BAND_PROFILE_PLUGINS.validate(str(resolve_band_profile_spec(band)["kind"]), resolve_band_profile_spec(band))
+        profile = resolve_band_profile_spec(band)
+        BAND_PROFILE_PLUGINS.validate(str(profile["kind"]), profile)
         src_key = band.get("source_density_key")
         if src_key not in available_sources:
-            # allow arbitrary external source keys but force explicit user acknowledgement via radicals/metastables later
             raise ConfigSemanticError(
-                f"Band '{band.get('id')}' source_density_key '{src_key}' is not present in gas fractions, radicals, or metastables."
+                f"Band '{band.get('id')}' source_density_key '{src_key}' has no externally supplied density."
             )
-
-
-def _validate_eedf_selection(cfg: Mapping[str, Any]) -> None:
-    if "eedf" in cfg and "plasma_mode" in cfg:
-        raise ConfigSemanticError("Use either the public eedf envelope or legacy plasma_mode, not both.")
-    if "eedf" not in cfg:
-        mode = cfg.get("plasma_mode", "te")
-        if mode not in VALID_PLASMA_MODES:
-            raise ConfigSemanticError(f"Unsupported plasma_mode: {mode}")
-
-
-def _validate_geometry_config(cfg: Mapping[str, Any]) -> None:
-    geom = cfg.get("geometry", {})
-    geom_mode = geom.get("mode", "axisym_shell")
-    GEOMETRY_PLUGINS.validate(str(geom_mode), geom)
-    if geom_mode not in {"axisym_shell", "asym_lowrank"}:
-        return
-    if "chord_r_m" not in geom:
-        raise ConfigSemanticError("geometry.chord_r_m is required for shell-based geometries.")
-    if "chamber_radius_m" not in geom:
-        raise ConfigSemanticError("geometry.chamber_radius_m is required for shell-based geometries.")
-    if int(geom.get("n_shells", 1)) < 1:
-        raise ConfigSemanticError("geometry.n_shells must be >= 1.")
 
 
 def _validate_case_inventory(cfg: Mapping[str, Any]) -> None:
     states = cfg.get("states", [])
-    if "reactions" not in cfg:
-        raise ConfigSemanticError("No reactions section defined.")
     if not states and not cfg.get("bands", []):
         raise ConfigSemanticError("A case must define at least one atomic state or molecular band.")
 
-    _validate_unique_ids(states, "states")
     _validate_unique_ids(cfg.get("reactions", []), "reactions")
-    _validate_unique_ids(cfg.get("transitions", []), "transitions", required=False)
+    _validate_unique_ids(cfg.get("transitions", []), "transitions")
     _validate_unique_ids(cfg.get("bands", []), "bands")
     _validate_unique_ids(cfg.get("instruments", []), "instruments")
 
-    if not cfg.get("instruments", []):
-        raise ConfigSemanticError("No instruments defined in case config.")
-
 
 def _validate_gas_fractions(cfg: Mapping[str, Any]) -> None:
-    fractions = cfg.get("gas_mixture", {}).get("fractions", {})
+    gas = cfg.get("gas_mixture", {})
+    fractions = gas.get("fractions", {})
     fraction_sum = float(sum(float(value) for value in fractions.values()))
     if not np.isclose(fraction_sum, 1.0, rtol=0.0, atol=1.0e-6):
         raise ConfigSemanticError(f"gas_mixture.fractions must sum to 1.0; got {fraction_sum:.12g}.")
@@ -292,8 +196,9 @@ def _validate_gas_fractions(cfg: Mapping[str, Any]) -> None:
 
 def _validate_wall_config(cfg: Mapping[str, Any]) -> None:
     wall_cfg = cfg.get("wall", {})
-    WALL_LOSS_PLUGINS.validate(resolve_wall_model_kind(wall_cfg), wall_cfg)
-    if resolve_wall_model_kind(wall_cfg) != "none":
+    kind = resolve_wall_model_kind(wall_cfg)
+    WALL_LOSS_PLUGINS.validate(kind, wall_cfg)
+    if kind == "gamma_thermal":
         for state in cfg.get("states", []):
             if not bool(state.get("solve", True)):
                 continue
@@ -308,23 +213,18 @@ def _validate_wall_config(cfg: Mapping[str, Any]) -> None:
                 )
 
 
-def validate_case_config(cfg: Dict[str, Any]) -> None:
-    """Validate case semantics after structural validation and normalization."""
+def validate_case_and_compile_reactions(cfg: Dict[str, Any]) -> tuple[CompiledReactionProcess, ...]:
+    """Check case semantics and return the validated reaction records for execution."""
 
-    _validate_eedf_selection(cfg)
-    _validate_geometry_config(cfg)
     _validate_case_inventory(cfg)
     _validate_gas_fractions(cfg)
-    _validate_zone_arrays(cfg)
+    external_names = set(prepare_case_runtime_densities(cfg)[0])
     _validate_eedf_plugins(cfg)
-    _validate_reaction_processes(cfg)
-    _validate_transition_plugins(cfg)
-    _validate_band_plugins(cfg)
-    try:
-        validate_diagnostic_config(cfg)
-    except ValueError as exc:
-        raise ConfigSemanticError(str(exc)) from exc
+    reactions = _validated_reaction_processes(cfg, external_names)
+    _validate_transition_plugins(cfg, external_names)
+    _validate_band_plugins(cfg, external_names)
     _validate_wall_config(cfg)
+    return reactions
 
 
 def _validate_inverse_required_sections(inv_cfg: Mapping[str, Any]) -> None:
@@ -334,117 +234,218 @@ def _validate_inverse_required_sections(inv_cfg: Mapping[str, Any]) -> None:
         raise ConfigSemanticError("Inverse config must define measurements.")
 
 
-def _validate_inverse_use_case(inv_cfg: Mapping[str, Any]) -> None:
-    mode = str(inv_cfg.get("inference_mode", "relative_shape"))
-    objective = inv_cfg.get("fit", {}).get("objective", {})
-    auto_gain = bool(objective.get("auto_gain_fit", True))
-    if mode == "calibrated_absolute" and auto_gain:
-        raise ConfigSemanticError(
-            "calibrated_absolute inference requires fit.objective.auto_gain_fit=false."
-        )
-    if mode in {"ratio_diagnostic", "actinometry"} and not _has_active_ratio_objective(inv_cfg):
-        raise ConfigSemanticError(
-            f"{mode} inference requires an active ratio objective: set window_ratio_weight > 0, "
-            "a positive window_ratio_pairs[].weight, or ratio feature covariance."
-        )
-
-
-def _has_active_ratio_objective(inv_cfg: Mapping[str, Any]) -> bool:
-    objective = inv_cfg.get("fit", {}).get("objective", {})
-    default_weight = float(objective.get("window_ratio_weight", 0.0))
-    if default_weight > 0.0:
-        return True
-
-    ratio_pairs = objective.get("window_ratio_pairs", [])
-    if any(float(pair.get("weight", default_weight)) > 0.0 for pair in ratio_pairs):
-        return True
-
-    covariance_names = {
-        str(name)
-        for measurement in inv_cfg.get("measurements", [])
-        for name in measurement.get("feature_covariance", {}).get("names", [])
-    }
-    named_ratio_features = {f"ratio:{pair['name']}" for pair in ratio_pairs if str(pair.get("name", "")).strip()}
-    return bool(covariance_names & named_ratio_features)
-
-
-def _validate_feature_covariance_name(feature_name: Any, named_ratio_pairs: set[str]) -> None:
-    parts = str(feature_name).split(":")
-    valid_window = len(parts) == 3 and parts[0] == "window" and parts[2] in {"area", "peak"}
-    valid_ratio = len(parts) == 2 and parts[0] == "ratio" and parts[1] in named_ratio_pairs
-    if not valid_window and not valid_ratio:
-        raise ConfigSemanticError(
-            "Feature covariance names must be window:<name>:area, window:<name>:peak, "
-            "or ratio:<explicit_pair_name>; "
-            f"got '{feature_name}'."
-        )
-
-
 def _validate_inverse_measurements(case_cfg: Mapping[str, Any], inv_cfg: Mapping[str, Any]) -> None:
     case_inst_ids = {str(item["id"]) for item in case_cfg.get("instruments", [])}
-    ratio_pairs = inv_cfg.get("fit", {}).get("objective", {}).get("window_ratio_pairs", [])
-    named_ratio_pairs = {str(pair["name"]) for pair in ratio_pairs if pair.get("name")}
     for measurement in inv_cfg.get("measurements", []):
         if str(measurement["instrument_id"]) not in case_inst_ids:
             raise ConfigSemanticError(
                 "Measurement references "
                 f"instrument_id='{measurement['instrument_id']}', which is absent from case.instruments."
             )
-        if "covariance_file" in measurement and "covariance_files" in measurement:
-            raise ConfigSemanticError("Measurement may declare covariance_file or covariance_files, not both.")
-        if "covariance_file" in measurement and "file" not in measurement:
-            raise ConfigSemanticError("covariance_file requires a single measurement file entry.")
-        feature_names = list(measurement.get("feature_covariance", {}).get("names", []))
-        for feature_name in feature_names:
-            _validate_feature_covariance_name(feature_name, named_ratio_pairs)
 
 
 def _validate_inverse_parameters(case_cfg: Mapping[str, Any], inv_cfg: Mapping[str, Any]) -> None:
-    for parameter in inv_cfg.get("parameters", []):
-        if "path" not in parameter:
-            raise ConfigSemanticError(f"Inverse parameter is missing 'path': {parameter}")
-        get_path(case_cfg, parameter["path"])  # raises cleanly if missing
-        lo, hi = parameter["bounds"]
-        if float(lo) >= float(hi):
+    parameters = list(inv_cfg.get("parameters", []))
+    names = [str(parameter.get("name", "")) for parameter in parameters]
+    duplicate_names = sorted({name for name in names if names.count(name) > 1})
+    if duplicate_names:
+        raise ConfigSemanticError(
+            f"Inverse parameter names must be unique; duplicates: {duplicate_names}."
+        )
+    absolute = inv_cfg.get("inference_mode") == "calibrated_absolute"
+    seen_paths: dict[tuple[str | int, ...], str] = {}
+    parameter_bounds: dict[str, tuple[float, float]] = {}
+    for parameter in parameters:
+        parameter_path = str(parameter["path"])
+        try:
+            tokens = path_tokens(parameter_path)
+            value = get_path(case_cfg, parameter_path)
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise ConfigSemanticError(
+                f"Inverse parameter '{parameter['name']}' cannot resolve path '{parameter_path}'."
+            ) from exc
+        if tokens in seen_paths:
+            raise ConfigSemanticError(
+                "Inverse parameter paths must be unique; "
+                f"'{seen_paths[tokens]}' and '{parameter_path}' target the same value."
+            )
+        seen_paths[tokens] = parameter_path
+        parameter_root = tokens[0]
+        if parameter_root == "metadata":
+            raise ConfigSemanticError(
+                f"Inverse parameter '{parameter['name']}' targets reporting-only path "
+                f"'{parameter_path}', which cannot change a predicted spectrum."
+            )
+        if tokens in {("energy_grid", "n_points"), ("geometry", "n_shells")}:
+            raise ConfigSemanticError(f"Discrete grid counts are fixed during inversion: {parameter_path}.")
+        if tokens[:2] == ("gas_mixture", "fractions"):
+            raise ConfigSemanticError(
+                f"Gas mixture fractions are fixed during inversion: {parameter_path}. "
+                "Independent bounds cannot preserve their unit sum."
+            )
+        if case_cfg["eedf"]["kind"] == "eedf_tabulated":
+            if parameter_root == "eedf":
+                raise ConfigSemanticError("Tabulated EEDF samples are prescribed inputs and cannot be fitted as free parameters.")
+            if parameter_root == "energy_grid":
+                raise ConfigSemanticError(f"The tabulated EEDF defines the energy range, so {parameter_path} cannot be fitted.")
+        if parameter_root == "instruments" and len(tokens) > 2:
+            instrument_field = tokens[2]
+            if instrument_field in {
+                "wavelength_grid_nm", "wavelength_grid_file", "wavelength_min_nm", "wavelength_max_nm", "bin_nm",
+            }:
+                raise ConfigSemanticError(f"The measured detector grid is fixed during inversion: {parameter_path}.")
+            if absolute and (
+                instrument_field in {"baseline", "throughput", "calibration"} or tokens[2:4] == ("nuisance", "gain")
+            ):
+                raise ConfigSemanticError(
+                    f"calibrated_absolute inference cannot fit an instrument scale or baseline path: {parameter_path}."
+                )
+        try:
+            if isinstance(value, (str, bytes, bool)):
+                raise TypeError
+            initial = float(value)
+        except (TypeError, ValueError) as exc:
+            raise ConfigSemanticError(f"Inverse parameter '{parameter['name']}' must target a numeric scalar.") from exc
+        if not np.isfinite(initial):
+            raise ConfigSemanticError(f"Initial parameter must be finite: {parameter['name']}")
+        lo, hi = (float(value) for value in parameter["bounds"])
+        if not np.all(np.isfinite([lo, hi])):
+            raise ConfigSemanticError(f"Parameter bounds must be finite: {parameter['name']}")
+        if lo >= hi:
             raise ConfigSemanticError(f"Parameter bounds must be ordered: {parameter['name']}")
+        if str(parameter.get("scale", "linear")) == "log":
+            if lo <= 0.0:
+                raise ConfigSemanticError(f"Log-scaled parameter bounds must be positive: {parameter['name']}")
+            if initial <= 0.0:
+                raise ConfigSemanticError(f"Log-scaled initial parameter must be positive: {parameter['name']}")
+        parameter_bounds[parameter_path] = (lo, hi)
+
+    eedf_zones = {int(tokens[2]) for tokens in seen_paths if tokens[:2] == ("eedf", "zones")}
+    _validate_inverse_parameter_box(case_cfg, parameter_bounds, eedf_zones)
 
 
-def _constraint_targets_fitted_parameter(target_path: str, parameter_paths: set[str]) -> bool:
-    return any(
-        parameter_path == target_path
-        or parameter_path.startswith(f"{target_path}[")
-        or parameter_path.startswith(f"{target_path}.")
-        for parameter_path in parameter_paths
-    )
+def _validate_inverse_parameter_box(
+    case_cfg: Mapping[str, Any], parameter_bounds: Mapping[str, tuple[float, float]], eedf_zones: set[int],
+) -> None:
+    """Check ordinary bounds and the crossed extrema of coupled model inputs."""
+    lower, upper = deepcopy(dict(case_cfg)), deepcopy(dict(case_cfg))
+    for path, (lo, hi) in parameter_bounds.items():
+        set_path(lower, path, lo)
+        set_path(upper, path, hi)
+    for side, endpoint in (("lower", lower), ("upper", upper)):
+        try:
+            validate_document(endpoint, "case")
+        except ConfigSchemaError as exc:
+            raise ConfigSemanticError(f"Invalid inverse {side} bounds. {exc}") from exc
+
+    if parameter_bounds.keys() & {"energy_grid.min_eV", "energy_grid.max_eV"}:
+        narrowest_grid = lower["energy_grid"].copy()
+        if "min_eV" in upper["energy_grid"]:
+            narrowest_grid["min_eV"] = upper["energy_grid"]["min_eV"]
+        try:
+            validate_energy_grid_limits(narrowest_grid)
+        except ValueError as exc:
+            raise ConfigSemanticError(f"Invalid inverse energy_grid bounds. {exc}") from exc
+
+    for zone in sorted(eedf_zones):
+        lo_spec = resolve_eedf_plugin_spec(lower, zone)
+        hi_spec = resolve_eedf_plugin_spec(upper, zone)
+        _validate_plugin_parameter_box(EEDF_PLUGINS.get(str(lo_spec["kind"])), lo_spec, hi_spec, f"eedf.zones[{zone}]")
+
+    for section in ("reactions", "bands"):
+        for index, (lo, hi) in enumerate(zip(lower.get(section, []), upper.get(section, []), strict=True)):
+            if lo == hi:
+                continue
+            kind = str(lo["kind"])
+            has_rate = REACTION_FAMILIES[kind].electron_driven if section == "reactions" else kind in _RATE_BAND_KINDS
+            if has_rate:
+                lo_spec = resolve_reaction_rate_spec(lo, case_cfg=lower)
+                hi_spec = resolve_reaction_rate_spec(hi, case_cfg=upper)
+                _validate_plugin_parameter_box(
+                    REACTION_RATE_PLUGINS.get(str(lo_spec["kind"])), lo_spec, hi_spec, f"{section}[{index}] rate",
+                )
+
+
+def _validate_plugin_parameter_box(
+    plugin: PluginBase, lower: Mapping[str, Any], upper: Mapping[str, Any], owner: str,
+) -> None:
+    try:
+        plugin.validate_parameter_box(lower, upper)
+    except ValueError as exc:
+        raise ConfigSemanticError(f"Invalid inverse bounds for {owner}. {exc}") from exc
+
+
+def _validate_inverse_profiles(inv_cfg: Mapping[str, Any]) -> None:
+    profile = inv_cfg.get("fit", {}).get("profile")
+    if profile is None:
+        return
+    requested = profile["parameters"]
+    requested_names = [str(item["name"]) for item in requested]
+    if len(set(requested_names)) != len(requested_names):
+        raise ConfigSemanticError("fit.profile parameter names must be unique.")
+    parameters = {str(item["name"]): item for item in inv_cfg.get("parameters", [])}
+    for item in requested:
+        name = str(item["name"])
+        if name not in parameters:
+            raise ConfigSemanticError(f"fit.profile references unknown parameter '{name}'.")
+        parameter = parameters[name]
+        if str(parameter.get("role", "target")) != "target":
+            raise ConfigSemanticError(
+                f"fit.profile parameter '{name}' must have role='target'."
+            )
+        profile_low, profile_high = (float(item["range"][0]), float(item["range"][1]))
+        bound_low, bound_high = (
+            float(parameter["bounds"][0]),
+            float(parameter["bounds"][1]),
+        )
+        if not np.all(np.isfinite([profile_low, profile_high])):
+            raise ConfigSemanticError(f"fit.profile range must be finite for '{name}'.")
+        if profile_low >= profile_high:
+            raise ConfigSemanticError(f"fit.profile range must be ordered for '{name}'.")
+        if profile_low < bound_low or profile_high > bound_high:
+            raise ConfigSemanticError(
+                f"fit.profile range for '{name}' must remain inside its fitted bounds."
+            )
 
 
 def _validate_inverse_constraints(case_cfg: Mapping[str, Any], inv_cfg: Mapping[str, Any]) -> None:
-    parameter_paths = {str(parameter["path"]) for parameter in inv_cfg.get("parameters", [])}
-    for prior in inv_cfg.get("priors", []):
-        path = str(prior["path"])
-        get_path(case_cfg, path)
-        if not _constraint_targets_fitted_parameter(path, parameter_paths):
+    parameter_paths = {path_tokens(str(parameter["path"])) for parameter in inv_cfg.get("parameters", [])}
+
+    def check_targets(paths: tuple[str, ...], label: str) -> None:
+        targets = set()
+        for path in paths:
+            try:
+                target = path_tokens(path)
+                get_path(case_cfg, path)
+            except (KeyError, IndexError, TypeError, ValueError) as exc:
+                raise ConfigSemanticError(f"{label} cannot resolve target '{path}'.") from exc
+            if target in targets:
+                raise ConfigSemanticError(f"{label} repeats target '{path}'.")
+            targets.add(target)
+        if not any(parameter[:len(target)] == target for target in targets for parameter in parameter_paths):
             raise ConfigSemanticError(
-                f"Prior target '{path}' does not contain a fitted parameter; the residual would be constant."
+                f"{label} target '{', '.join(paths)}' does not contain a fitted parameter; "
+                "the residual would be constant."
             )
+
+    for prior in inv_cfg.get("priors", []):
+        check_targets((str(prior["path"]),), "Prior")
     for reg in inv_cfg.get("fit", {}).get("regularization", {}).get("smooth_arrays", []):
-        if "path" in reg:
-            path = str(reg["path"])
-            arr = np.asarray(get_path(case_cfg, path), dtype=float)
-            if arr.ndim != 1:
-                raise ConfigSemanticError(f"Regularization target must be 1D: {path}")
-            if not _constraint_targets_fitted_parameter(path, parameter_paths):
-                raise ConfigSemanticError(
-                    f"Regularization target '{path}' does not contain a fitted parameter; "
-                    "the residual would be constant."
-                )
+        array_path = reg.get("path")
+        paths = tuple(reg.get("paths", ()))
+        if bool(array_path) == bool(paths):
+            raise ConfigSemanticError("Regularization requires exactly one target path or ordered paths.")
+        check_targets((array_path,) if array_path else paths, "Regularization")
 
 
 def validate_inverse_config(case_cfg: Dict[str, Any], inv_cfg: Dict[str, Any]) -> None:
     """Validate cross-field inverse semantics behind one stable public entry point."""
 
     _validate_inverse_required_sections(inv_cfg)
-    _validate_inverse_use_case(inv_cfg)
+    mode = inv_cfg.get("inference_mode")
+    if mode not in RATIO_INFERENCE_MODES and inv_cfg.get("fit", {}).get("objective", {}).get("ratio_pairs"):
+        raise ConfigSemanticError("ratio_pairs require ratio_diagnostic or actinometry inference.")
     _validate_inverse_measurements(case_cfg, inv_cfg)
     _validate_inverse_parameters(case_cfg, inv_cfg)
+    _validate_inverse_profiles(inv_cfg)
     _validate_inverse_constraints(case_cfg, inv_cfg)

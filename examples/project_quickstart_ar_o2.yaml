@@ -1,0 +1,47 @@
+kind: oescr_project
+project:
+  name: shared_maxwellian_ar_o2_quickstart
+
+# The physical model and the starting state stay in the case.  The project
+# contains only the inverse choices needed for this run.
+case: benchmarks/common_state_ar_o2/case_init.yaml
+inverse:
+  inference_mode: calibrated_absolute
+
+  # These are five generated narrow spectral settings used for a wiring and
+  # recovery check, not a measured broad-spectrum validation dataset. All five
+  # spectra constrain the same case state. Each instrument predicts chord_0.
+  measurements:
+    - instrument_id: ar750
+      id: ar750:ar750:bed25f1271
+      prediction_key: chord_0
+      file: benchmarks/common_state_ar_o2/measurements/ar750.csv
+    - instrument_id: ar763
+      id: ar763:ar763:75e19489cc
+      prediction_key: chord_0
+      file: benchmarks/common_state_ar_o2/measurements/ar763.csv
+    - instrument_id: o777
+      id: o777:o777:1e748ab356
+      prediction_key: chord_0
+      file: benchmarks/common_state_ar_o2/measurements/o777.csv
+    - instrument_id: ar800
+      id: ar800:ar800:eb7f17ded5
+      prediction_key: chord_0
+      file: benchmarks/common_state_ar_o2/measurements/ar800.csv
+    - instrument_id: ar922
+      id: ar922:ar922:24bcca7993
+      prediction_key: chord_0
+      file: benchmarks/common_state_ar_o2/measurements/ar922.csv
+
+  parameters:
+    - name: electron_temperature_eV
+      path: eedf.zones[0].te_eV
+      scale: linear
+      bounds: [1.5, 7.0]
+    - name: electron_density_m3
+      path: plasma_state.ne_shells_m3[0]
+      scale: log
+      bounds: [5.0e15, 6.0e16]
+
+outputs:
+  default_dir: runs/quickstart_ar_o2
