@@ -1,0 +1,56 @@
+\subsubsection{局所脱出係数と有限円筒の光路}
+\label{sec:design-local-escape}
+
+現行の式\eqref{eq:escape}は、指定された一つの光学厚さをスラブ近似の有効遷移率へ換算する。以下は、放射位置、吸収密度、線形状、光学境界から、全立体角を平均した局所脱出係数を求める拡張案である。Siepaは有限円筒で周波数と方向の積分を行い、体積平均と受光方向の平均を分けている\cite{siepa2017}。Zhuらは局所近似と、再吸収を領域間で結合する放射輸送を比較している\cite{zhu2015}。
+
+\paragraph{遷移データから光学厚さを求める}
+上準位$u$、下準位$l$、真空波長$\lambda_0=c/\nu_0$の孤立線を扱う。吸収と自発放出に共通の線形状$\phi_\nu\,[\mathrm{Hz^{-1}}]$を用い、$\int\phi_\nu\,d\nu=1$とする。第\ref{sec:design-explicit-radiation}項のEinstein関係から、吸収断面積、誘導放出を差し引いた吸収係数は
+\begin{equation}
+ \begin{aligned}
+ C_{lu}&=\frac{\lambda_0^2}{8\pi}\frac{g_u}{g_l}A_{ul},&
+ \sigma_{lu}(\nu)&=C_{lu}\phi_\nu,\\
+ D&=n_l-\frac{g_l}{g_u}n_u,&
+ \kappa_\nu&=C_{lu}D\phi_\nu
+ \end{aligned}
+ \label{eq:design-escape-opacity}
+\end{equation}
+となる。$C_{lu}$は周波数積分した断面積で単位は$\mathrm{m^2\,Hz}$、$\sigma_{lu}$は$\mathrm{m^2}$、$D$は$\mathrm{m^{-3}}$、$\kappa_\nu$は$\mathrm{m^{-1}}$である。誘導放出が十分小さいときは$D\simeq n_l$とする。上準位$j$から下準位$i$への線に資料の記号を当てると、重率比は$g_j/g_i$となる。$g_j/g_j$と読める箇所は、Einstein関係とSiepaの式(4.28)に従って区別する\cite{siepa2017}。
+
+放射点$\boldsymbol r$から単位方向$\hat{\boldsymbol\Omega}$に進み、吸収媒質の外に出るまでの距離を$s_b$とする。光学厚さは$\tau_\nu=\int_0^{s_b}\kappa_\nu(\boldsymbol r+s\hat{\boldsymbol\Omega})\,ds$である。経路上で線形状が共通なら、線中心の無次元光学厚さを$\chi=\phi_{\nu_0}C_{lu}\int_0^{s_b}D\,ds$と置ける。$C_{lu}\int D\,ds$自体の単位はHzである。Doppler線形状では、式\eqref{eq:design-doppler-width}の標準偏差から$w_D=\sqrt{2}\sigma_D$、$y=(\nu-\nu_0)/w_D$とすると、狭線近似で$\phi_\nu=e^{-y^2}/(\sqrt{\pi}w_D)$、$\tau_\nu=\chi e^{-y^2}$となる。等温で一様な吸収媒質では$\chi=\kappa_{\nu_0}s_b$である。
+
+ある方向の正味透過率は、Beer--Lambertの因子を放射の周波数分布で平均して得る。誘導放出を無視できる場合は、その方向へ再吸収なしに抜ける確率に対応する。共通Doppler形状の場合の透過関数$\mathcal T$と局所脱出係数$\Gamma_{ul}$は
+\begin{equation}
+ \begin{aligned}
+ \mathcal T(\chi)&=\frac{1}{\sqrt{\pi}}
+ \int_{-\infty}^{\infty}e^{-y^2}\exp[-\chi e^{-y^2}]\,dy,\\
+ \Gamma_{ul}(\boldsymbol r)&=\frac{1}{4\pi}
+ \int_{4\pi}\mathcal T(\chi(\boldsymbol r,\hat{\boldsymbol\Omega}))\,d\Omega .
+ \end{aligned}
+ \label{eq:design-local-escape}
+\end{equation}
+となる。線幅が経路に沿って変わる場合は、放射点の線形状で$\exp(-\tau_\nu)$を周波数積分する一般形を用いる。位置によって異なる$\Gamma_{ul}$を一つの代表値に集約するときは、$\int n_u\Gamma_{ul}\,dV/\int n_u\,dV$のように、対象遷移の自発放出で重みを付ける。
+
+\paragraph{脱出確率を局所の準位収支に用いる条件}
+この設計では、静止した等方媒質、線の重なりが小さい孤立線、非負の吸収係数、外からの入射と境界反射を無視できる条件を扱う。吸収後の再放出も、放出ごとに周波数と方向が共通の線形状と等方分布で決まるとする。光路上で$j_\nu^{\rm sp}=\kappa_\nu S_\nu$を満たし、源関数$S_\nu$が一定なら、入射ゼロの解は$I_\nu(\boldsymbol r,\hat{\boldsymbol\Omega})=S_\nu[1-\exp(-\tau_\nu(\boldsymbol r,-\hat{\boldsymbol\Omega}))]$となる。静止媒質では逆向きにたどる同じ線分の光学厚さは等しい。全立体角で方向を反転して平均すれば、局所の正味放射損失$4\pi\int(j_\nu^{\rm sp}-\kappa_\nu J_\nu)\,d\nu$は、狭線近似で$h\nu_0 n_u A_{ul}\Gamma_{ul}$となる。この条件の下で、CRの上準位損失と下準位供給に共通の有効頻度$A_{ul}\Gamma_{ul}$を使える。光学的に薄い線はその極限$\Gamma_{ul}=1$で扱う。
+
+源関数が位置により大きく変わると、ある点での吸収は周囲の放射源に依存する。式\eqref{eq:design-local-escape}の脱出確率を局所の正味損失へ置く操作は、その場合は近似となる。近似の成立を確認できない条件では第\ref{sec:design-explicit-radiation}項の放射場と準位収支の連成を使う。$\Gamma_{ul}$の全方向平均は準位収支のために使い、受光方向の放射輝度はその視線に沿った放射と吸収から別に計算する。
+
+\paragraph{有限円筒の交点と積分}
+光学的な円筒の半径を$R$、下端から上端までの高さを$H$とし、内部の放射点を$(r,0,z)$、$0\le r<R$、$0<z<H$に置く。光学境界は、例えばプラズマ端から外が透明で入射・反射がないとみなせる位置に置く。壁失活に使う機械寸法とは分けて定義する。軸方向成分を$\mu=\cos\theta$、方位角を$\varphi$、横方向成分を$\sqrt{1-\mu^2}(\cos\varphi,\sin\varphi)$とする。
+
+端面の候補距離は上向きで$s_z=(H-z)/\mu$、下向きで$s_z=-z/\mu$、水平で$s_z=+\infty$となる。側面は$a=(1-\mu)(1+\mu)$、$b=r\sqrt a\cos\varphi$、$d=(R-r)(R+r)$とすると、$a s^2+2bs-d=0$の正の根である。丸め誤差で近い二数を引くことを避けるには、$a>0$で
+\begin{equation}
+ s_r=\begin{cases}
+ d/(\sqrt{b^2+ad}+b), & b\ge 0,\\
+ (\sqrt{b^2+ad}-b)/a, & b<0
+ \end{cases}
+ \qquad s_b=\min(s_z,s_r)
+ \label{eq:design-cylinder-exit}
+\end{equation}
+を使う。軸に平行なら$s_r=+\infty$である。内部点からは最小の正の交点が有効であり、側面交点の高さと端面交点の半径を検算できる。境界から始める場合は、出ていく方向の距離ゼロを区別する。角度で場合分けする書き方では、横断面内の側面までの距離を$\ell_\perp$とすれば、上端との切替は$\theta_1=\operatorname{atan2}(\ell_\perp,H-z)$、下端との切替は$\theta_2=\pi-\operatorname{atan2}(\ell_\perp,z)$となる。下端までの高さは$z$であり、中央原点$z_c=z-H/2$を用いると$H/2+z_c$になる。式\eqref{eq:design-cylinder-exit}の交点比較はこの切替角を明示せずに評価できる。
+
+立体角要素は$d\Omega=d\varphi\,d\mu$である。$\mu\in[-1,1]$をGauss--Legendre則、$\varphi\in[0,2\pi)$を周期等間隔で積分し、重みの総和を$4\pi$とする。Doppler形状では周波数方向にGauss--Hermite則を使える。厚い場合は線の翼が結果を左右するため、周波数と角度の点数をそれぞれ増やして収束を確認する。軸上で吸収分布が軸対称なら方位角積分を省ける。中面で上下の吸収分布も対称なら$\mu$の正負が同じになり、半球に縮約できる。
+
+実装では、光学領域・位置・積分点から、経路が各計算領域を通る長さを準備する。各候補では、吸収密度と線幅から$\tau_\nu$を評価し、遷移別・領域別の$\Gamma_{ul}$と$A_{ul}\Gamma_{ul}$を返す。固定された幾何と積分重みは再利用する。現行の\code{TrappingPlugin}には有効頻度を返す境界があり、局所係数の計算には状態・遷移・光路の受け渡しを追加する。吸収側の密度が未知で係数もその密度に依存する場合は、依存を含めて準位収支を評価する必要がある。
+
+検証は、$\mathcal T(0)=1$、$\mathcal T'(0)=-1/\sqrt 2$、$0\le\Gamma_{ul}\le1$から始める。軸と中面の交点では、軸向きに$H/2$、水平に$R$を得る。切替は$|\mu|=H/\sqrt{H^2+4R^2}$で連続である。軸外で中面からも外れた点では、外向き水平、内向き水平、上向き、下向きがそれぞれ$R-r$、$R+r$、$H-z$、$z$になる。これらに加え、吸収なしで現行の光学的に薄い順計算へ戻ることと、厚さを上げたときの積分収束を確認する。

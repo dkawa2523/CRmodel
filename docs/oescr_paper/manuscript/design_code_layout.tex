@@ -1,0 +1,50 @@
+\subsubsection{コードの配置と依存関係}
+\label{sec:design-code-layout}
+
+図\ref{fig:design-code-layout}は、第\ref{sec:design-architecture}節の問題準備と候補評価を現行パッケージに置く案である。既存の公開入口は\code{cli.py}と\code{api.py}である。順計算では\code{OESCRModel}が\code{compile\_case}を呼び、逆解析では\code{InverseSolver}の初期化が、これに測定の読込み、観測の対応付け、パラメータと比較式の準備を加える。逆解析の準備と候補評価を\code{inverse/problem.py}にまとめ、既存の最適化と識別性の処理から呼べる構成にする。順計算のみの入口は\code{OESCRModel}を直接利用できる。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{\figfile{design_code_layout.pdf}}
+\caption{解析入口、共通の問題準備、計算と比較の依存関係。緑の箱が順計算の組立て、右の観測比較が測定値との照合を担う。外部形式の整形は入力側で行う。}
+\label{fig:design-code-layout}
+\end{figure}
+
+\noindent\begin{minipage}{\linewidth}
+追加候補を\code{[new]}で示す。既存のモジュールは責務ごとに代表例を挙げる。
+{\small
+\begin{verbatim}
+oescr/
+|-- cli.py, api.py
+|-- io/           project.py, normalize.py, validators.py, spectrum_csv.py
+|-- data/         atomic_db.py, cross_section_db.py, lxcat.py, provenance.py
+|-- schemas/      case, instrument, inverse, project
+|-- plugins/      base.py
+|-- physics/      residuals.py, eedf.py, rates.py, cr_processes.py,
+|                 cr_atomic.py, trapping.py, wall.py, bands.py
+|-- geometry/     plugin.py, chords.py, axisym_shell.py
+|-- instrument/   spec.py, lsf.py, throughput.py, calibration.py
+|-- forward/      compiled.py, model.py, emissivity.py, observe.py
+|-- inverse/      problem.py [new], params.py, measurements.py,
+|                 objectives.py, optimize.py, identifiability.py, reporting.py
++-- analysis/     benchmark_metrics.py, benchmark_results.py
+scripts/          source-format conversion and benchmark runners
+examples/         cases, species packs, validation data and benchmarks
+tests/            configuration, calculation and end-to-end regressions
+\end{verbatim}
+}
+\end{minipage}
+
+\paragraph{設定、候補状態、順計算の境界}
+\code{io}はプロジェクトと参照ファイルを読み、既定値の展開、入力の正規化、設定の検査を担う。\code{data}は断面積・準位・発光カーネルと来歴を保持する。例えばLXCatの取得物を入力用断面積へ整形する作業は\code{scripts/prepare\_lxcat\_cross\_sections.py}に置き、再利用可能なLXCat読取りは\code{data/lxcat.py}を利用する。外部観測も、装置・位置または視線・時間・単位・誤差・来歴を明示した入力に整形してから問題準備へ渡す。標準のOES観測は\code{inverse/measurements.py}が読み込み、\code{InstrumentSpec}で準備した校正定義と照合する。
+
+逆解析の内部入口\code{prepare\_problem(case\_cfg, inverse\_cfg)}は、正規化した設定から準備済みの順モデル、パラメータ範囲と写像、観測の有効行、必要な予測、誤差・事前条件を確定する。観測が予測のどの装置・視線・ビンまたは領域・時刻に対応するかは、この段階で判断する。\code{validate}と\code{run}は同じ準備を利用する。初期値や範囲、単位、予測キーの矛盾は準備中に報告する。現行の\code{ParameterSet}は係数の境界・変換と設定への展開を受け持つ。この写像を用い、ガス密度は\code{physics/residuals.py}、EEDFは\code{physics/eedf.py}の計算で生成する。領域・単位の対応を一度揃え、同じ候補状態から複数の観測を予測する。
+
+\code{forward/compiled.py}の\code{CompiledCase}は準位・反応の構成、固定格子、利用する係数の評価器、\code{ObservationPlan}を準備する。\code{forward/model.py}は候補状態に対して速度係数、準位収支、固有発光を評価し、\code{forward/observe.py}で光路と装置を適用する。\code{geometry}が領域の経路長や順序付き区間を決め、\code{instrument}が透過率、線広がり、波長ビンと校正を扱う。発光以外の観測が必要な場合は、領域別の状態または準位密度から必要な量を作る。温度に依存する係数や局所吸収は候補ごとに再評価し、反応構造、固定光路、固定応答は再利用する。現行の構造互換性判定は\code{CompiledCase.is\_compatible}にある。圧力やガス温度を候補として扱う拡張は、変化を受ける係数を先に特定してから再利用範囲を広げる。
+
+\paragraph{比較結果と拡張の配置}
+準備済み問題の\code{evaluate(theta)}は、準備時に固定した順序の係数ベクトルを受け取る。各観測IDに対応する予測を実測と同じ軸・単位に揃え、観測残差と事前条件の項を分けて返す。報告に使う状態や比較表も同じ候補から得る。観測残差の行順と誤差モデルは一回の解析を通じて固定し、最適化と感度評価で共有する。候補で線比の分母や物理量が定義できない場合は、その理由を記録し、推定で使う行の選択とは区別する。現行のスペクトル・線比・ゲインの評価は\code{inverse/objectives.py}に残し、測定に依存する誤差やマスクは\code{inverse/measurements.py}と比較計画で扱う。補助観測の追加では、状態から測定量を求める写像と誤差の受渡しを追加する。既存の式を追加・変更するときは、反応係数なら\code{physics/rates.py}、観測の集光・LSFなら\code{instrument}、原子放射なら遷移データと発光処理を変更する。観測方式と物理式は、それぞれの責務で選べる。
+
+依存は\code{analysis}、\code{inverse}、\code{forward}、計算モジュールの向きとし、\code{physics}、\code{geometry}、\code{instrument}の接続は\code{forward}に置く。現行の\code{io}にはパス解決と物理プラグインの意味検査もあるため、その利用関係は維持する。\code{pyproject.toml}のimport-linterで主要な依存方向を確認できる。例題とベンチマークは同じ公開入口から数値計算を呼び、観測データの準備と計算結果の評価を\code{scripts}と\code{analysis}で担う。
+
+移行は、現行の測定読込みと問題準備を\code{InverseSolver}から切り出し、次に候補評価を最適化と感度評価で共有する順で行う。比較表と任意の詳細診断は、報告する候補について生成する。移行後の確認は第\ref{sec:design-acceptance}節にまとめる。

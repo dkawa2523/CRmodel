@@ -1,10 +1,10 @@
 {
   "title": "OESCRの理論・実装と数値検証",
-  "date": "2026-11-09",
-  "pdf_pages": 31,
+  "date": "2026-11-10",
+  "pdf_pages": 69,
   "pdf_all_fonts_embedded": true,
-  "reference_count": 16,
-  "revision": "Current numerical methods and regenerated benchmarks, with separate public measurement comparisons.",
+  "reference_count": 42,
+  "revision": "Current numerical methods and benchmarks, public measurement comparisons, and a reorganized inference design with left-to-right workflows, external swarm inputs, and a standalone Markdown chapter.",
   "files": [
     {
       "path": "MANIFEST.in",
@@ -68,8 +68,13 @@
     },
     {
       "path": "docs/oescr_paper/README.md",
-      "bytes": 3143,
-      "sha256": "da76359f28c5d11e2168bb82ce24f7d11e9f8557aaf1eb6f637aef514a4b50f1"
+      "bytes": 3904,
+      "sha256": "b06256b2084b2de96f6a3f8ae64e2e570c8120b778a53a6081f3cb84408320e0"
+    },
+    {
+      "path": "docs/oescr_paper/chapter9.md",
+      "bytes": 160894,
+      "sha256": "056d4e25efc1646074a1fa70d920feebfcc27cdcb1329e19d532315ce5aaaba3"
     },
     {
       "path": "docs/oescr_paper/data/analytic_conservation.csv",
@@ -217,6 +222,71 @@
       "sha256": "15d70fc0553303222d1e80290f319827176ae7a2a1d861fa9a455aee4d5ea8ae"
     },
     {
+      "path": "docs/oescr_paper/figures/design_ar_paths.png",
+      "bytes": 71078,
+      "sha256": "709698bb67e124a926a420cc67e0a456f0e72bcac564b5b0ae7b9ad280806c44"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_chord.png",
+      "bytes": 69745,
+      "sha256": "b4cc6818c1065d86b52974113b384a718ff0798292bec71c214a1f83d1a876eb"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_code_layout.pdf",
+      "bytes": 64636,
+      "sha256": "b5a8e68bea2e26617b52ba27b94fadd8943fc2f1de7a85bb428649e04e0a0520"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_code_layout.png",
+      "bytes": 135734,
+      "sha256": "34e557271c3ae5f2261d1cf49d14823c013f526d47269497955648a95c5c4c18"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_escape_vs_view.png",
+      "bytes": 59710,
+      "sha256": "44b5fb640711ec227e3526703d20f106d12b97d60c93dd8ccc8e80518b43b0f1"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_forward_lr.pdf",
+      "bytes": 106015,
+      "sha256": "9f5af79550992058909a8c6eb8ffb3c1fd8bf5e717166437f8694ae460dd6090"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_forward_lr.png",
+      "bytes": 319429,
+      "sha256": "8a2190782a421397cd40d06b2420faf70d2eeaf4d4165ded60619588cb008d9e"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_generalized_eedf.pdf",
+      "bytes": 23527,
+      "sha256": "1e1a5a07ccb8a7fee52726e9c3468ed4bf07d280bd3178f36e423b727e36c5a4"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_generalized_eedf.png",
+      "bytes": 73564,
+      "sha256": "0dfd680e3825bb726677e5ae97a5ad0e2def64b58b586a6c7dee9fe22a674e08"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_overview_lr.pdf",
+      "bytes": 88978,
+      "sha256": "60a73b6d7d3314d2fb5f80989d2c6ac3d282924e05c5a2ec109dbab7057e109f"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_overview_lr.png",
+      "bytes": 240123,
+      "sha256": "bef4f9588291a6636b7c7fc2a89f289c1194666fba47092c2b54102d41486036"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_swarm.pdf",
+      "bytes": 88568,
+      "sha256": "8d88307fc590eaf2d6d186c781a9c7a3975d16e831841d55332886cc9f4e630d"
+    },
+    {
+      "path": "docs/oescr_paper/figures/design_swarm.png",
+      "bytes": 209141,
+      "sha256": "f2d4c4f1a2b697dadcfc27c69df783b69ba9b473127edc4238235860f31cb19c"
+    },
+    {
       "path": "docs/oescr_paper/manuscript/appendix.tex",
       "bytes": 3740,
       "sha256": "f82595b701f04450177504b4e415004e3b3b1341c58dfbd78120909e4a6d8b3e"
@@ -230,6 +300,86 @@
       "path": "docs/oescr_paper/manuscript/benchmarks.tex",
       "bytes": 18547,
       "sha256": "77470ca44261a1b6565349d19d4baa97db49f0ab5f5626b1c5fce2076b77df06"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design.tex",
+      "bytes": 14897,
+      "sha256": "6ef29877ee7852303d53c4505f1bc49d19498aec18745fb91e8928176928c71c"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_ar_network.tex",
+      "bytes": 11039,
+      "sha256": "3ae676ccad69723cfdad90b1eef5b87147a638a7f481dfd5014655954cb011a5"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_argon_heavy.tex",
+      "bytes": 8919,
+      "sha256": "811858246b24917fd55d9d1d9a2cde1b91898b10b15804049372035addbe4984"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_code_layout.tex",
+      "bytes": 6944,
+      "sha256": "85b1c152456fea2527a60935e18d14956c81ddb2d3159fde76f57eef9c340566"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_coverage.tex",
+      "bytes": 3162,
+      "sha256": "373e4e8aa93b7068e4dacdde12d670575e34982072f4cb64bae3e1a7dce23613"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_cr_realization.tex",
+      "bytes": 8355,
+      "sha256": "5f54a99144b243d8a2961c8d70ef1d96d61dbdee534b7ca7b5d4e85eb9874fa8"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_directional_emission.tex",
+      "bytes": 8622,
+      "sha256": "4bb16ccd742c070501b2373e43728f233c4d5b91e763e1feaf4ff232d8d51c30"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_escape_geometry.tex",
+      "bytes": 8487,
+      "sha256": "1021d07d5a42f3b0a8e4b3e795f89477f65c622ddc08f4e238aa24d3dc0d4688"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_external_swarm.tex",
+      "bytes": 9583,
+      "sha256": "539c14ff90bb85106d019b5940176bd9c0265b7f662e2cf4e9618227daadf3b0"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_forward_options.tex",
+      "bytes": 13412,
+      "sha256": "8ac5986e57775bab673463ac2fe0fba7cf313015ca0d2f894b9d1a0a1c5c9933"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_generalized_eedf.tex",
+      "bytes": 8263,
+      "sha256": "7cf999b1729ef59ccba7fe7514489ac961565da2a9713a527d259e0259236652"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_inputs.tex",
+      "bytes": 10595,
+      "sha256": "d4841e95632c350ca77c086cd887447b693d6a3ba51f61596a70ca9565d82027"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_kinetic_options.tex",
+      "bytes": 14794,
+      "sha256": "767bedc47c39eb96d2dca995eb8647d8e9b160c2fc378c2de7ebd5e9f9031a2c"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_line_atomic_data.tex",
+      "bytes": 9510,
+      "sha256": "2975ec9114d3dcdc997ab4c6679ade3a8c607049e3c9e635c557fb53cf15c932"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_radiative_coverage.tex",
+      "bytes": 2894,
+      "sha256": "0d89e7792fcfd89ba52547e8994ba4a3105fd3d095fbb425ff374ade5252c0c1"
+    },
+    {
+      "path": "docs/oescr_paper/manuscript/design_wall_transport.tex",
+      "bytes": 12894,
+      "sha256": "3c8e8171ebba891e12ea9f499501627d80f83779856f5cf57df085a352199f74"
     },
     {
       "path": "docs/oescr_paper/manuscript/discussion.tex",
@@ -258,8 +408,8 @@
     },
     {
       "path": "docs/oescr_paper/manuscript/main.tex",
-      "bytes": 3671,
-      "sha256": "311d51192d8cc68cf11af951734cd2ca597f5c90d36af7fad2d0fb1f3b2c3db5"
+      "bytes": 4040,
+      "sha256": "038fec4d668dc46b3edec01334a1576a9467b76a71cb20353958b885f169ba5d"
     },
     {
       "path": "docs/oescr_paper/manuscript/observation.tex",
@@ -268,18 +418,18 @@
     },
     {
       "path": "docs/oescr_paper/manuscript/overview.tex",
-      "bytes": 2822,
-      "sha256": "da38243142de1d74304d20ac5d4cf504b4d489a0aa680652c013d66dee3a4aa5"
+      "bytes": 3003,
+      "sha256": "43dd76151f8882593ff73d0f2e8d9e680957329e14c6825461b3f0bb1ee9b950"
     },
     {
       "path": "docs/oescr_paper/manuscript/references.tex",
-      "bytes": 4984,
-      "sha256": "49ef31ec97089daa128b190fda2142e0800ee77961c5a9aa128ddf301697ad21"
+      "bytes": 12598,
+      "sha256": "8c2df9bf858aad0cb848c5e86ce9aad4a4d17971fb9899bf4c4869a901e852f9"
     },
     {
       "path": "docs/oescr_paper/references.bib",
-      "bytes": 5498,
-      "sha256": "025d4814deb99882a25f1371f8beb4ab2a520c22ae75d4f278933dedfe41befb"
+      "bytes": 13958,
+      "sha256": "6b3e682a1c792d85363fb3d7237f318b21536904a5202d2826878151403b805c"
     },
     {
       "path": "docs/oescr_paper/reproduce/build_pdf.ps1",
@@ -295,6 +445,21 @@
       "path": "docs/oescr_paper/reproduce/make_computation_flow.py",
       "bytes": 5451,
       "sha256": "25b83319bd3990b2ea8ed8f70d1e466b7778598fb6e6b1e912815a6f571aa070"
+    },
+    {
+      "path": "docs/oescr_paper/reproduce/make_design_code_layout.py",
+      "bytes": 3674,
+      "sha256": "43316920a5d570184a5d55b5d05981289aa403bea983ba5dddfbe3f676ccf702"
+    },
+    {
+      "path": "docs/oescr_paper/reproduce/make_design_workflow_figures.py",
+      "bytes": 9867,
+      "sha256": "c91d9da2126d5e55f1e165f29d2e078cee8f9d391ea3130a7c8018f3aa303762"
+    },
+    {
+      "path": "docs/oescr_paper/reproduce/make_generalized_eedf_figure.py",
+      "bytes": 1803,
+      "sha256": "30e425c044b4eca3d55d129e11ae4c3e446db6e1fe0ae812b337bde78bc3f526"
     },
     {
       "path": "docs/oescr_paper/reproduce/run_benchmarks.py",
@@ -1443,8 +1608,8 @@
     },
     {
       "path": "output/pdf/oescr_theory_and_validation_ja.pdf",
-      "bytes": 820850,
-      "sha256": "30acbf4efcf44faaf7c127faad9a9b9cd808ca5567c9583d22f210ed65f77396"
+      "bytes": 1464123,
+      "sha256": "696c2d4b6e54d7b12bddf3daf27a94861dcda6ae18b1560a5ff4c2d35ed8c325"
     },
     {
       "path": "pyproject.toml",

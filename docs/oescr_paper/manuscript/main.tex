@@ -9,6 +9,8 @@
 \usepackage{amsmath,amssymb,graphicx,booktabs,longtable,tabularx,array}
 \usepackage[a4paper,top=23mm,bottom=23mm,left=23mm,right=23mm]{geometry}
 \usepackage{xcolor,caption,fancyhdr}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
 \usepackage[unicode,colorlinks=true,linkcolor=black,citecolor=black,urlcolor=blue!55!black,bookmarksnumbered]{hyperref}
 \hypersetup{pdftitle={OESCRの理論・実装と数値検証},pdfsubject={低圧プラズマの縮約衝突放射モデルと分光逆解析}}
 \renewcommand{\contentsname}{目次}
@@ -30,7 +32,7 @@
 \pagestyle{fancy}
 \fancyhf{}
 \fancyhead[L]{\small OESCR　理論・実装と数値検証}
-\fancyhead[R]{\small 2026-11-09 改訂}
+\fancyhead[R]{\small 2026-11-10 改訂}
 \fancyfoot[C]{\thepage}
 \setlength{\headheight}{15pt}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
@@ -41,13 +43,14 @@
 \newcommand{\fe}{f_E}
 \newcommand{\Aeff}{A^{\mathrm{eff}}}
 \newcommand{\figfile}[1]{../figures/#1}
+\newcommand{\papercontentscontinued}{\newpage\noindent{\large\bfseries 目次（続き）}\par\medskip}
 \title{\LARGE 低圧プラズマ発光分光のための\\縮約衝突放射・観測モデル OESCR\\[6pt]\large 理論的背景、実装方程式、逆解析および再現ベンチマーク}
 \author{}
-\date{2026年11月9日改訂　研究用リリース候補版 0.1.0rc1}
+\date{2026年11月10日改訂　研究用リリース候補版 0.1.0rc1}
 \begin{document}
 \maketitle
 \begin{abstract}
-OESCRは、指定した電子状態と粒子密度から低圧プラズマの発光を予測し、複数の分光観測が共通の状態量をどこまで拘束するかを調べる研究用Pythonライブラリである。電子衝突の速度係数、選択準位の線形定常収支、視線積分、装置応答を結び、外部で準備した観測と同じ波長ビンで比較する。本稿は、各方程式の成立条件、数値積分、設定と計算の責務、および局所感度の読み方を示す。
+OESCRは、指定した電子状態と粒子密度から低圧プラズマの発光を予測し、複数の分光観測が共通の状態量をどこまで拘束するかを調べる研究用Pythonライブラリである。電子衝突の速度係数、選択準位の線形定常収支、視線積分、装置応答を結び、外部で準備した観測と同じ波長ビンで比較する。本稿は、各方程式の成立条件、数値積分、設定と計算の責務、および局所感度の読み方を示す。OESと補助観測を結び、対象量とチャンバー条件に応じて物理式や推定粒度を選ぶための設計案も示す。
 
 解析解との比較では積分光量の保存を確認した。生成スペクトルではAr/O$_2$の共有温度・密度の回復が基準を満たし、Ar/Cl$_2$では使用波長の相対残差が約1\%でも電子密度の誤差が28.26\%に達した。公開実測については、同一波長ビンでの測定比較、状態を固定したAr線比、OES由来の準位密度との照合を整理した。実測からの温度・密度回復精度を評価するには、対応する観測条件と独立参照値が必要である。
 \end{abstract}
@@ -63,10 +66,13 @@ OESCRは、指定した電子状態と粒子密度から低圧プラズマの発
 \input{inverse}
 \input{extensions}
 \clearpage
+\addtocontents{toc}{\protect\papercontentscontinued}
 \input{implementation}
 \clearpage
 \input{benchmarks}
 \input{discussion}
+\clearpage
+\input{design}
 \clearpage
 \appendix
 \input{appendix}

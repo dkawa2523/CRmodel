@@ -1,0 +1,151 @@
+\section{物理量推定のための入出力とモデル選択の設計}
+\label{sec:inference-design}
+OESを主な観測として、指定した空間・時間範囲の電子状態、気体状態、準位密度を推定する設計を示す。解析者が指定するのは、求める物理量、使える観測、採用する物理ケースである。観測の有無は、比較に使う行と報告できる範囲に反映する。チャンバー条件に応じて式を替えるときは、変わる物理処理と必要な入力を明示する。
+
+図\ref{fig:inference-design}で全体の流れを示し、入力、順計算、結果の読み方を順に示す。その後、各物理式の変更条件と導入時の確認へ進む。各項で現行機能と拡張案を区別する。現行機能の再計算結果は第\ref{sec:benchmarks}節に掲載する。
+
+\subsection{設計全体と共通部の責務}
+\label{sec:design-architecture}
+一つの解析を、求める物理量を記した\textbf{解析要求}、チャンバーの状態と採用する式を記した\textbf{物理ケース}、条件と測定範囲を添えた\textbf{観測}の三つから構成する。観測の追加や欠測は観測の採否と推定表現に反映する。圧力やギャップの変更は、同じ近似が成立する範囲で物理入力を更新する。反応経路や放射・壁の式を替えるときは、適用条件を持つ物理ケースとして選び直す。三種類の変更を共通の問題準備に集め、\code{validate}と\code{run}で同じ判断を使う。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{\figfile{design_overview_lr.pdf}}
+\caption{解析要求、物理ケース、観測から推定結果までの流れ。実行中は比較から戻った候補係数だけを更新する。問題準備で決めた観測行と状態表現は同じ実行中に使い続ける。}
+\label{fig:inference-design}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{p{23mm}YY}
+\toprule
+責務 & 受け取る量と返す量 & 実装の境界 \\
+\midrule
+入力と問題準備 & 解析要求・ケース・整形済み観測から、固定値、係数範囲、式、比較する行を確定 & \code{io}は構文、単位と来歴の受渡しを担う。推定側で物理量の役割と観測の対応を準備する。 \\
+状態の構築 & 候補係数と固定条件から領域別の$\,\nelec,T_g,f_E,n_s\,$等を構築 & 状態写像が係数の領域展開を担い、気体密度やEEDFはそれぞれの物理式が生成する。 \\
+順モデル & 状態、反応・遷移データ、形状から準位密度と固有発光を得る & \code{physics}の係数・CR・発光式を\code{forward}が接続する。必要な順計算を一つの候補状態につき一度評価する。 \\
+観測比較 & 状態または発光から、観測の単位・座標に一致する予測と残差を作る & \code{geometry}の視線重みと\code{instrument}の光学応答を利用する。観測値と誤差は比較側で扱う。 \\
+推定と報告 & 測定残差と事前条件から最適解を得て、指定した物理量と照合結果を返す & \code{inverse}の最適化と感度評価で同じ測定定義を使う。結果は既存の\code{result.yaml}と照合表を拡張する。 \\
+\bottomrule
+\end{tabularx}
+\caption{共通部と物理計算の入出力。装置から物理量への変換は外部の計測処理で行い、観測の範囲と誤差を添えて入力する。}
+\label{tab:design-io}
+\end{table}
+
+問題準備の出力は、一つの実行中に固定するものと、候補ごとに評価するものを分ける。前者には準位ID、反応構造、式の選択、静的な格子・視線・応答、観測の有効行を含める。後者には状態値と、それらに依存する速度係数、放射・壁損失、準位密度、予測を含める。現行コードはガス設定が変わる候補では計算計画を再構築する。ガス温度を推定変数とする拡張では、依存する密度や係数を更新し、反応構造を再利用する。
+
+\input{design_code_layout}
+
+\subsection{解析に与える条件と観測}
+\input{design_inputs}
+
+\subsection{順モデルの内部ワークフロー}
+\label{sec:design-forward}
+図\ref{fig:design-forward}は、OESCRの物理モデルを電子状態、気体状態、反応係数、定常CR、発光、観測予測に分けたものである。図の各箱は、領域と単位の定義を揃えた値を受け渡す。係数の関数形を入れ替える位置は、電子・重粒子衝突、放射、壁損失等の担当箇所に限る。未知量同士が結合する変更は、行列組立てや方程式の変更として扱う。
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{\figfile{design_forward_lr.pdf}}
+\caption{領域別の候補状態から波長ビン上のOES予測まで。CRの放射損失は準位収支に入り、発光を観測へ写す処理は視線、線形状、装置応答に従う。補助観測は図\ref{fig:inference-design}の比較へ合流する。}
+\label{fig:design-forward}
+\end{figure}
+
+CRの結果を比較する場合、領域別の準位密度、光路を通った放射輝度、装置で観測したピークは別の出力として扱う。たとえば光学応答を替えて観測ピークが変わる場合、同じ物理状態の準位密度を再解釈する必要はない。放射捕獲や壁損失を変更した場合は、変わった準位収支とその状態から得られる発光を同じ順モデルで計算する。
+
+\subsection{状態表現、観測比較および推定結果}
+\label{sec:design-fit}
+推定係数$\boldsymbol\theta$を、計算領域ごとの物理状態$\boldsymbol z=\mathcal{S}(\boldsymbol\theta)$へ展開する。一つの係数を全領域で共有する場合、領域群ごとに共有する場合、領域別に与える場合を同じ写像で表す。例えば領域に依存する量$\boldsymbol q$を線形に展開するときは$\boldsymbol q=B\boldsymbol a$とし、$B$の行が領域、列が推定係数を表す。推定座標の対数変換や、$p,T_g,x_s$から種密度への導出は、各量の定義に従い状態の構築で扱う。計算格子、推定係数、報告量の範囲を分けることで、同じ物理計算に対して空間平均や視線積分を評価できる。
+
+観測$i$の値を$\boldsymbol y_i$、同じ範囲と信号の定義での予測を$H_i(\boldsymbol z)$とする。既知の正定値な誤差共分散$C_i$を持つ独立な観測ブロックでは、
+\begin{equation}
+ \boldsymbol r_i=W_i\bigl[H_i(\mathcal{S}(\boldsymbol\theta))-\boldsymbol y_i\bigr],
+ \qquad W_i^{\mathsf T}W_i=C_i^{-1}
+ \label{eq:design-residual}
+\end{equation}
+で観測残差を作る。独立なブロックの残差を連結し、誤差が相関する場合は共同で評価する。同じ観測から計算した線比や仮想センサー出力の来歴を保持し、元データとの重複を区別する。OESにゲインや共有校正誤差がある場合も、採用した比較式から最適化と感度評価を作る。事前条件と平滑化は、測定による支持と区別する。
+
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{p{22mm}YY}
+\toprule
+推定処理 & 基準式と目的 & 切替条件と出力への効果 \\
+\midrule
+状態の展開 & $\boldsymbol q=B\boldsymbol a$で、候補係数を順モデルの計算領域へ渡す。 & 許容された共有、領域群、領域別の表現に合わせて$B$を選ぶ。係数の数と仮定が変わる。 \\
+予測と比較 & 式\eqref{eq:design-residual}で実測と予測を比較する。OESはビン、補助観測は対応する範囲の物理量を使う。 & 絶対校正があれば物理尺度で比較する。形状fitは必要に応じゲイン・背景を含める。比を比較する場合は測定と予測へ同じ積分窓と比の定義を適用する。 \\
+求解と感度 & 式\eqref{eq:objective}で求解し、測定残差に式\eqref{eq:svd}を適用する。 & 複数の観測を入れる場合は同じ観測行を両方で使う。重みは供給された誤差に従い、測定支持と事前条件を分ける。 \\
+\bottomrule
+\end{tabularx}
+\caption{共通の逆解析で選択する処理。状態表現、比較する物理量、誤差の定義は準備時に定める。}
+\label{tab:design-fit-options}
+\end{table}
+
+例として、二領域を通過する独立な電子密度の線積分観測を考える。観測の視線が各領域を通る長さを$L_1,L_2$とすると、予測は
+\begin{equation}
+ H_{\rm chord}=L_1\nelec^{(1)}+L_2\nelec^{(2)}
+ \quad [\mathrm{m^{-2}}] .
+ \label{eq:design-chord}
+\end{equation}
+図\ref{fig:design-chord}のように、この観測が直接拘束するのは、二領域の密度の一つの組み合わせである。視線平均$H_{\rm chord}/(L_1+L_2)$は同じ組み合わせから報告できる。二領域で共通値を仮定する場合は、その制約を状態写像と結果に明示する。OESを含めて領域別の値が分離できるかは、採用した全観測の感度を合わせて評価する。
+
+問題準備では、許容された状態表現と報告量を定め、任意観測が未提供ならその行を作らない。提供済みの入力が不正、観測条件が不一致、または選んだ式の必須入力が不足する場合は、対象と理由を示して準備を止める。最終点では、ゲイン等の補助パラメータの効果を区別した測定ヤコビアンを式\eqref{eq:svd}と\eqref{eq:project}に従って評価する。支持が不足する領域値は未分離として扱う。粗い状態表現で再評価する場合は、許容された仮定を明示した別実行とする。
+
+視線平均等の導出量$q(\boldsymbol\theta)$については、測定が分離できない方向を並べた基底$V_0$に対し、$Dq\,V_0$が数値精度の範囲でゼロなら、その導出量は一次近似で拘束される。式\eqref{eq:design-chord}では$Dq$は視線長の行に比例し、その直交方向に沿って各領域の密度を変えても視線平均は同じになる。
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[font=\small, >=Latex]
+  \begin{scope}[shift={(-4.7,0)}]
+    \node[font=\small\bfseries] at (0,2.05) {(a) 観測の支持範囲};
+    \filldraw[fill=blue!6,draw=black!55] (0,0.05) circle [radius=1.53cm];
+    \filldraw[fill=blue!18,draw=black!55] (0,0.05) circle [radius=0.84cm];
+    \node at (0,0.55) {$\nelec^{(1)}$};
+    \node at (0,1.22) {$\nelec^{(2)}$};
+    \draw[->,thick,blue!55!black] (-2.25,-0.32) -- (2.22,-0.32);
+    \draw[semithick] (-1.485,-0.44) -- (-1.485,-0.20);
+    \draw[semithick] (-0.754,-0.44) -- (-0.754,-0.20);
+    \draw[semithick] (0.754,-0.44) -- (0.754,-0.20);
+    \draw[semithick] (1.485,-0.44) -- (1.485,-0.20);
+    \node[blue!55!black] at (0,-0.59) {$L_1$};
+    \node[blue!55!black] at (-1.12,-0.59) {$L_2/2$};
+    \node[blue!55!black] at (1.12,-0.59) {$L_2/2$};
+    \node at (0,-1.95) {同じ外側領域の通過長は合算};
+  \end{scope}
+  \begin{scope}[shift={(0.3,-1.24)}]
+    \node[font=\small\bfseries] at (2.85,3.29) {(b) 同じ視線積分を与える状態};
+    \draw[->,semithick] (0,0) -- (5.34,0) node[below] {$\nelec^{(1)}$};
+    \draw[->,semithick] (0,0) -- (0,2.85) node[left] {$\nelec^{(2)}$};
+    \draw[thick,blue!55!black] (0,2.5) -- (4.6,0);
+    \fill[blue!55!black] (1.15,1.875) circle [radius=1.7pt];
+    \fill[blue!55!black] (2.3,1.25) circle [radius=1.7pt];
+    \fill[blue!55!black] (3.45,0.625) circle [radius=1.7pt];
+    \node[anchor=west,blue!55!black] at (1.62,2.10) {$L_1\nelec^{(1)}+L_2\nelec^{(2)}=y$};
+    \node[align=left,anchor=west] at (2.85,1.31) {線上の状態は\\同じ観測値を与える};
+  \end{scope}
+\end{tikzpicture}
+\caption{一視線の密度観測と二領域の推定粒度の模式図。外側領域の$L_2$は左右の通過長の和である。右図の三点は同じ線積分を与える候補を示す。}
+\label{fig:design-chord}
+\end{figure}
+
+結果には、報告量の定義・単位・対象範囲、固定・推定・導出の区別、選んだ式とデータ、観測が拘束した量を記録する。測定で分離できない個別値を示す場合は、条件付きの候補として識別できるようにする。OESは計測ごとの波長ビン、補助観測は元の物理単位で実測・予測・差を併記する。例えば報告量が$\nelec$の視線平均であれば、用いた視線と平均の定義も記載する。モデルを比較する場合は、同じ観測と誤差モデルを使い、独立な保留データがあれば予測を照合する。
+
+\input{design_kinetic_options}
+\input{design_forward_options}
+
+\subsection{実装順序と受入れの確認}
+\label{sec:design-acceptance}
+共通の推定経路を先に確かめ、物理式は必要な条件から順に入れる。次の四段階で、入力の意味、計算の整合性、物理量の回復を切り分ける。
+
+\begin{enumerate}
+\item \textbf{OES単独で共通化を確認する。} 既存のOESケースで観測行、予測、残差、最適化結果、測定感度を再現する。ゲインや共有校正誤差も既存の比較式に従う。
+\item \textbf{補助観測を加え、報告粒度を確認する。} ゲインと密度尺度が縮退する合成OESに独立な電子密度観測を加える。最適化と感度評価が同じ観測を使い、観測を外せばOES単独の結果に戻ることを確認する。二領域例では、線積分の回復と領域値が未分離になる場合を確認する。
+\item \textbf{式とデータを個別に照合する。} 式の極限、単位、参照係数を確認し、準位収支から発光・観測予測まで一つのケースで接続を確認する。外部swarm入力は第\ref{sec:design-external-swarm}節の条件照合に従う。
+\item \textbf{物理量の回復を独立に評価する。} 校正済みOESと同じ条件・範囲の独立参照値を使う。測定値と予測の一致、報告量を拘束する観測、独立参照に対する推定の差を分けて示す。
+\end{enumerate}
+
+\clearpage
+\subsection{参照したArモデルとの照合}
+ここまでの設計と参照資料の対応を、準位・衝突過程と、放射・輸送・観測の二つに分けて示す。各項の数式と実装上の条件は対応する本文を参照する。
+
+\input{design_coverage}
+\clearpage
+\input{design_radiative_coverage}

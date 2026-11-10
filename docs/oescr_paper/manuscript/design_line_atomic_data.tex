@@ -1,0 +1,71 @@
+\subsubsection{固有Voigt線形状と幅の選択}
+\label{sec:design-intrinsic-voigt}
+
+各遷移の固有線形状は、準位収支で得た発光量を周波数へ配分する。線中心は真空で$\nu_0=(E_u-E_\ell)/h=c/\lambda_{0,\mathrm{vac}}$である。発光粒子の熱運動がGaussianの周波数分布を与え、原子の位相緩和が独立にLorentzianの幅を与える場合、固有形状には次のVoigt分布を用いる。周波数差$x=\nu-\nu_0$に対して
+\begin{equation}
+\begin{aligned}
+G_{\sigma_D}(x)&=\frac{1}{\sqrt{2\pi}\sigma_D}
+  \exp\!\left(-\frac{x^2}{2\sigma_D^2}\right),\qquad
+L_\gamma(x)=\frac{\gamma}{\pi(x^2+\gamma^2)},\\
+P_\nu(\nu)&=\int_{-\infty}^{\infty}G_{\sigma_D}(y)L_\gamma(x-y)\,\mathrm dy,
+\qquad \int_{-\infty}^{\infty}P_\nu(\nu_0+x)\,\mathrm dx=1 .
+\end{aligned}
+\label{eq:design-intrinsic-profile}
+\end{equation}
+$\sigma_D$はGaussianの標準偏差、$\gamma$はLorentzianの半値半幅（HWHM）で、いずれもHzで与える。$P_\nu$の単位は$\mathrm{Hz^{-1}}$である。積分範囲を線中心からの周波数差全域へ延長する通常の線形状近似では、$\nu_0$は線幅より十分大きい。
+
+視線方向の速度成分が温度$T_{\mathrm{em}}$のMaxwell分布に従うとき、その標準偏差は$\sqrt{k_{\mathrm B}T_{\mathrm{em}}/m_{\mathrm{em}}}$である。非相対論的な一次のDoppler変換を使うと
+\begin{equation}
+\sigma_D=\frac{\nu_0}{c}\sqrt{\frac{k_{\mathrm B}T_{\mathrm{em}}}{m_{\mathrm{em}}}},
+\qquad
+\Delta\nu_D^{\rm FWHM}=2\sqrt{2\ln2}\,\sigma_D .
+\label{eq:design-doppler-width}
+\end{equation}
+$T_{\mathrm{em}}$は発光粒子の並進温度であり、中性Arと背景ガスが熱平衡にある場合は$T_g$を使う。添付式の分母$2\sqrt{\ln2}$は$\exp[-(x/w_D)^2]$の幅パラメータ$w_D$に対応し、標準偏差は$w_D/\sqrt{2}$である。式\eqref{eq:design-intrinsic-profile}の標準偏差を半値全幅から得る分母は$2\sqrt{2\ln2}$となる。これはNISTの波長表示のDoppler半値全幅とも狭線近似で一致する\cite{nistatspec}。例えば$811.53\unit{nm}$を真空波長の近似として使い、Ar質量と$400\unit{K}$を与えると、Doppler半値全幅は約$0.837\unit{GHz}$となる。
+
+孤立した遷移の自然幅は、上下準位それぞれの全自発放射率から決まる\cite{nistatspec}。
+\begin{equation}
+\Gamma_s^{\rm rad}=\sum_{a:E_a<E_s}A_{sa},\qquad
+\Delta\nu_{\rm nat}^{\rm FWHM}=
+\frac{\Gamma_u^{\rm rad}+\Gamma_\ell^{\rm rad}}{2\pi},
+\qquad \gamma_{\rm nat}=\frac{\Delta\nu_{\rm nat}^{\rm FWHM}}{2}.
+\label{eq:design-natural-width}
+\end{equation}
+準位振幅の減衰率は占有数の減衰率の半分であるため、光学コヒーレンスは$\exp[-(\Gamma_u^{\rm rad}+\Gamma_\ell^{\rm rad})t/2]$で減衰する。そのFourier変換の角周波数半値半幅を$2\pi$で割ってHzに換算し、二倍すると式\eqref{eq:design-natural-width}の半値全幅になる。下準位が十分長寿命なら$\Gamma_\ell^{\rm rad}$を省略できる。例えばArの4pから準安定4sへの線と、基底への許容遷移を持つ共鳴4sへの線では、この判断が異なる。観測範囲外の分岐も自発放射率の和に含め、媒質中の光子の脱出を近似する$\Aeff$と原子固有の$A$を区別する。
+
+衝突により上下準位の占有数や位相が緩和する場合は、対象線と条件に対応する衝突幅を用いる。独立な指数緩和で近似できる範囲では、非弾性衝突による上下準位からの損失率の和を式\eqref{eq:design-natural-width}と同様に$2\pi$で割って半値全幅に加え、弾性衝突による純位相緩和率$\gamma_\phi\,[\mathrm{s^{-1}}]$は$\gamma_\phi/\pi$を半値全幅に加える。既知の圧力幅にこれらの効果が含まれるときは一度だけ加える。圧力幅の根拠と装置分解能を照合し、衝突幅を省略できる範囲を定める。Stark効果や速度分布がLorentzianとGaussianの独立な畳み込みで近似できるかも、対象条件に応じて確認する\cite{nistatspec}。
+
+波長表示では密度の変換にJacobianが必要である。真空波長$\lambda$をmで表す場合
+\begin{equation}
+P_{\lambda,\mathrm{vac}}(\lambda)
+=P_\nu(c/\lambda)\left|\frac{\mathrm d\nu}{\mathrm d\lambda}\right|
+=P_\nu(c/\lambda)\frac{c}{\lambda^2}.
+\label{eq:design-wavelength-jacobian}
+\end{equation}
+右辺を真空波長のnm当たりに表すときは$10^{-9}$を掛ける。空気波長の観測軸へは、採用した屈折率の関係を用いて$|\mathrm d\nu/\mathrm d\lambda_{\mathrm{air}}|$を評価する。狭線では真空波長幅に$\Delta\lambda\simeq(\lambda_{0,\mathrm{vac}}^2/c)\Delta\nu$を使える。式\eqref{eq:line}に入る光子エネルギーは$h\nu_0$であり、発光量を規格化した輪郭で配分してから、観測の波長軸に揃えて装置応答とビン積分を適用する。原子のVoigt幅と計測した装置のVoigt幅は、それぞれ固有発光と装置演算の入力である。
+
+数値例として、同梱の\code{ar\_2p1\_2p6\_nist.yaml}のAr I $2p_6\to1s_5$線（空気中763.5106 nm）を使う。NIST ASDの準位差は真空波長約763.721 nmに対応する\cite{nist}。質量39.948 u、$T_{\mathrm{em}}=400\,\mathrm K$ではDoppler半値全幅は$8.90\times10^8\,\mathrm{Hz}$（真空波長で約$1.73\times10^{-3}\,\mathrm{nm}$）である。同梱データの上準位の三分岐は合計$3.42\times10^7\,\mathrm{s^{-1}}$であり、準安定下準位の自然幅を無視した放射半値全幅は$5.44\times10^6\,\mathrm{Hz}$となる。同梱の固定Gaussian幅は$0.03\,\mathrm{nm}$である。固有Voigtを導入する場合は、対象条件で得た幅を入力し、線形状の積分、光路投影後の発光量、装置を通ったビン値をそれぞれ確認する。現行の固有原子線は固定Gaussianで、装置側ではGaussianとVoigtを選べる。
+
+\subsubsection{振動子強度から放射分岐を整備する}
+\label{sec:design-atomic-a}
+
+Ar Iの高励起準位から4pへのカスケードを収支へ加えるには、準位対ごとに自発遷移確率$A_{u\ell}$を与える。電気双極子（E1）の吸収振動子強度$f_{\ell u}$が出典にあるとき、NISTのSI換算は\cite{nistatspec}
+\begin{equation}
+\begin{aligned}
+A_{u\ell}
+&=\frac{2\pi e^2}{\epsilon_0 m_e c\lambda_{0,\mathrm{vac}}^2}
+   \frac{g_\ell}{g_u} f_{\ell u}\\
+&\simeq\frac{6.67025\times10^{15}}{\lambda_{0,\text{Å}}^2}
+   \frac{gf}{g_u}\,\mathrm{s^{-1}}
+ =\frac{6.67025\times10^{13}}{\lambda_{0,\mathrm{nm}}^2}
+   \frac{gf}{g_u}\,\mathrm{s^{-1}} .
+\end{aligned}
+\label{eq:design-a-oscillator}
+\end{equation}
+$\lambda_{0,\text{Å}}$と$\lambda_{0,\mathrm{nm}}$は、それぞれÅとnmで表した真空波長の数値である。単一準位の統計重率は$g_s=2J_s+1$で、$gf=g_\ell f_{\ell u}$、$\log gf=\log_{10}(gf)$である。式の最初の係数は$8\pi^2[e^2/(4\pi\epsilon_0)]/(m_ec\lambda^2)$とも書ける。添付式の$8\pi^2e^2/\epsilon_0$をSIのまま用いると$A$は$4\pi$倍になる。原典が$gf$を掲載する場合は$g_\ell$を重ねて掛けず、$A$が既知ならその単位を揃えて収録する。M1、E2等は対応する遷移確率または遷移型の換算を用いる。
+
+数値検算には、NISTのHe I 6678.15\,ÅのE1例を使える。原典の波長の数値と$g_\ell=3$、$g_u=5$、$f_{\ell u}=0.711$を式\eqref{eq:design-a-oscillator}へ入れると、掲載精度で$6.38\times10^7\,\mathrm{s^{-1}}$となる\cite{nistatspec}。データを追加する際は、この係数の検算に加え、準位差と波長の整合、上準位からの分岐和と独立な放射寿命との整合を調べる。
+
+ZatsarinnyとBartschatは、Ar Iの微細構造準位間のE1振動子強度をBreit--Pauli近似のB-spline多チャネル計算で求めた。本文の表5に$4p$--$3d$の準位別比較、表6に$5s$を含む準位寿命があり、本文は励起準位間の個別値の表を電子補足資料に案内している\cite{zatsarinny2006}。表6の寿命だけから個別の$5s\to4p$分岐は決まらない。対象の準位対と$J$、採用した計算形式や出典を明示し、$3d\to4p$で報告される資料間の差を踏まえて弱い分岐の不確かさを扱う。$5s\to4p$と$3d\to4p$の赤外線については、Wieseらによる相対遷移確率の測定も照合候補となる。その絶対尺度は別の実験と寿命を使って規格化されている\cite{wiese1969}。
+
+現行の\code{transitions}は各分岐の\code{upper}、\code{lower}、\code{wavelength\_nm}、\code{A\_s-1}を受け取る。波長は有限正値、$A$は有限非負値で、上・下準位の参照と、追跡外の下準位を意図して終端にする指定を確認する。振動子強度の換算、空気・真空の照合、分岐の完全性はデータ作成時に確認する。現在の発光計算は中心波長の入力値から$hc/\lambda$を評価するため、空気波長を入れた場合には真空波長で求めた光子エネルギーと屈折率分の差が残る。精密な絶対放射量や固有Voigtを扱う設計では、真空周波数を原子データとして保持し、観測軸への変換を別に行う。分岐の追加は既存の収支に反映できる一方、温度・密度に依存する固有Voigtは放射形状の拡張である。

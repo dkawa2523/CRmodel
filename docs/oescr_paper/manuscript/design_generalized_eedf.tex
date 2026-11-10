@@ -1,0 +1,65 @@
+\subsubsection{一般化EEDFの定義と計算設計}
+\label{sec:design-generalized-eedf}
+
+\paragraph{平均エネルギーをそろえた分布}
+分布の形を連続的に変える候補として、形状指数$x>0$を持つ一般化分布を用いる\cite{takahashi2011}。ここでの電子温度$T_{\rm eff}$ [eV]は、全エネルギー域の平均エネルギーから$T_{\rm eff}=2\langle E\rangle/3$と定義した量である。電子の運動エネルギー$E$もeVで表す。式\eqref{eq:pdf}と同じ確率密度に直すと
+\begin{equation}
+ \fe(E)=\frac{c_1}{T_{\rm eff}^{3/2}}\sqrt{E}\,
+ \exp\!\left[-c_2\left(\frac{E}{T_{\rm eff}}\right)^x\right],
+ \qquad E\geq 0
+ \label{eq:design-generalized-eedf}
+\end{equation}
+となる。電子密度は別に与える。$c_1,c_2$は$x$で決まる無次元定数である。この節で示す一般化分布は、現行の固定形状の分布に加える設計案である。
+
+$a=3/(2x)$、$b=5/(2x)$、$S=T_{\rm eff}c_2^{-1/x}$と置く。$t=(E/S)^x$に変数変換すると、規格化から$c_1c_2^{-a}\Gamma(a)/x=1$、平均エネルギーから$S\Gamma(b)/\Gamma(a)=3T_{\rm eff}/2$を得る。したがって
+\begin{equation}
+ \begin{aligned}
+ S&=\frac{3T_{\rm eff}}{2}\frac{\Gamma(a)}{\Gamma(b)},&
+ c_2&=\left[\frac{2\Gamma(b)}{3\Gamma(a)}\right]^x,&
+ c_1&=\frac{x c_2^a}{\Gamma(a)} .
+ \end{aligned}
+ \label{eq:design-generalized-normalization}
+\end{equation}
+$x=1$では$S=T_{\rm eff}$となり、式\eqref{eq:maxwell}の$\Te$が$T_{\rm eff}$に一致する。$x=2$では式\eqref{eq:druy}の$E_D=S$、すなわち$E_D=(3T_{\rm eff}/2)\Gamma(3/4)/\Gamma(5/4)$となる。現行の\code{te\_druyvesteyn}で設定する\code{te\_eV}は、この$E_D$である。例えば$T_{\rm eff}=2\unit{eV}$のDruyvesteyn型は、現行の同じ分布を得るには\code{te\_eV}に約$4.056\unit{eV}$を指定する。
+
+電子エネルギー確率関数（EEPF）はここでは$F(E)=\fe(E)/\sqrt E$と定義する。$\fe$は$\mathrm{eV^{-1}}$で$\int\fe(E)\,\mathrm dE=1$、$F$は$\mathrm{eV^{-3/2}}$で$\int\sqrt E F(E)\,\mathrm dE=1$となる。$\fe(0)=0$であるが、$F(0)$は式\eqref{eq:design-generalized-eedf}から得られる極限$c_1/T_{\rm eff}^{3/2}$で評価できる。分光の速度係数には、式\eqref{eq:rate}が受け取る$\fe$を渡す。
+
+\par\smallskip\noindent\begin{minipage}{\linewidth}
+\centering\small
+\begin{tabular}{cccccc}
+\toprule
+$x$ & $c_1$ & $c_2$ & $S$ [eV] & $\Pr(E\ge10\unit{eV})$ & $\Pr(E\ge20\unit{eV})$ \\
+\midrule
+0.5 & 5.65685 & 2.82843 & 0.25000 & $4.90\times10^{-2}$ & $6.52\times10^{-3}$ \\
+1 & 1.12838 & 1 & 2.00000 & $1.86\times10^{-2}$ & $1.70\times10^{-4}$ \\
+2 & 0.56515 & 0.24316 & 4.05587 & $1.15\times10^{-3}$ & $1.00\times10^{-11}$ \\
+\bottomrule
+\end{tabular}
+\captionof{table}{$T_{\rm eff}=2\unit{eV}$、$\langle E\rangle=3\unit{eV}$でそろえた一般化分布。高エネルギー側の確率は式\eqref{eq:design-generalized-moments}の上側積分で評価した。}
+\label{tab:design-generalized-eedf}
+\end{minipage}\par\smallskip
+
+表\ref{tab:design-generalized-eedf}と図\ref{fig:design-generalized-eedf}は、平均エネルギーを揃えた比較である。高い閾値を超える電子の割合は形状によって変わる。反応係数を求めるには、閾値以上の各エネルギーで、分布に断面積と電子速度を掛けて積分する。
+
+\paragraph{計算範囲とプラグインの受け渡し}
+$\log\Gamma$を使い、$\log S=\log(3T_{\rm eff}/2)+\log\Gamma(a)-\log\Gamma(b)$を直接評価する。格子点$E>0$では$u=\log E-\log S$とし、$\log\fe(E)=\log x-\log S-\log\Gamma(a)+u/2-\exp(xu)$を用いる。対数に入れる$S$と$\fe$は、それぞれeVとeV$^{-1}$で表した数値である。配列を作るときは対数値から最大値を引いて指数化し、与えられた格子上で台形積分の面積を1にする。$E=0$には$\fe(0)=0$を入れる。入力は有限な正の$T_{\rm eff}$と$x$とする。非有限の定数、有限な標本が得られない候補、正で有限の面積を持たない候補には、分布を評価できなかった理由を返す。
+
+有限範囲での規格化は、捨てた領域を含む平均エネルギーとは別に扱う。$a_m=(m+3/2)/x$、$t(E)=(E/S)^x$とし、$P,Q$を正則化した下側・上側不完全Gamma関数とする（\href{https://dlmf.nist.gov/8.2.E4}{NIST DLMFの定義}）。全域のモーメントと範囲$[E_-,E_+]$の積分は
+\begin{equation}
+ \begin{aligned}
+ M_m&=S^m\frac{\Gamma(a_m)}{\Gamma(a)},\\
+ \int_{E_-}^{E_+} E^m\fe(E)\,\mathrm dE
+   &=M_m\bigl[P(a_m,t(E_+))-P(a_m,t(E_-))\bigr] .
+ \end{aligned}
+ \label{eq:design-generalized-moments}
+\end{equation}
+有限範囲に条件付けたモーメントには、上式を$m=0$の範囲内確率で割った値を使う。下限以下の確率は$P(a,t(E_-))$、上限以上の確率は$Q(a,t(E_+))$である。高エネルギー側では$Q$を直接評価する。両端が上側の裾にある場合は$P$の差を$Q(a_m,t(E_-))-Q(a_m,t(E_+))$で計算できる。裾の確率と、励起に使う$\sigma(E)v(E)\fe(E)$の積分の収束は別々に確認する。計算範囲は解析の準備時に指定し、同じ最適化の反復中は固定する。
+
+実装では\code{EEDFPlugin}の\code{build\_pdf}を再利用する。設定案は、\code{eedf.kind}で\code{te\_generalized}を選び、\code{eedf.zones}に各領域の\code{te\_eff\_eV}と\code{shape\_exponent}を与える構成である。既存の\code{validate\_parameter\_box}で推定範囲の組を検査し、所定の格子で規格化した$\fe$を既存の速度係数計算へ渡す。既存のMaxwell型とDruyvesteyn型は、それぞれの温度・尺度の定義を保つ。候補ごとに分布の標本と速度係数を再評価し、固定した格子と断面積の積分計画を再利用する。結果には分布族、$T_{\rm eff}$、$x$、使用エネルギー範囲とその範囲で計算した平均エネルギーを残す。
+
+\paragraph{推定と検証で確かめること}
+有効温度と形状指数は、どちらも速度係数を通して発光を変える。例えば一つの独立な線比が与えるのは、二つの係数の組み合わせに対する一条件である。$x$を可変にする場合は、異なるエネルギー域の断面積に感度を持つ発光や、同じ領域・時間に対応するEEDFの観測を組み合わせ、二つの係数を分けられるかを第\ref{sec:design-fit}節の測定感度で評価する。プローブが返す温度は、分布の傾きから求めた量か、平均エネルギーから求めた量かを確認して比較する。形状を分離できないときは、根拠を示した形状を条件として温度を評価するか、測定が支持する範囲を報告する。二つの電子群などでこの分布族の形から外れる場合は、二温度型や表形式を候補とする。
+
+有限の測定エネルギー範囲で規格化したEEDFを比較するときは、予測も同じ範囲と規格化へ写す。規格化された標本の共分散は積分を固定する方向で特異になるため、独立な標本の組み合わせまたは誤差が評価されたモーメントを使い、その空間で式\eqref{eq:design-residual}を評価する。
+
+導入時は、同じ格子における$x=1,2$と既存分布の一致、有限範囲の規格化と平均の式\eqref{eq:design-generalized-moments}との一致を確認する。例えば$x=0.10$、$T_{\rm eff}=2\unit{eV}$を0--50 eVの800点等間隔格子で評価すると、面積を1にしても平均は約$2.33\unit{eV}$となり、同じ範囲での解析値約$1.73\unit{eV}$と異なる。したがって、指定した探索範囲で、点数を増やす検証とエネルギー範囲を広げる検証を分け、平均と主要な反応係数が収束する格子を選ぶ。必要な断面積範囲を確保できない場合は、その反応に基づく推定の適用範囲を示す。形状の回復を試す合成例には、$T_{\rm eff}$と$x$を分離できる観測と、分離できない観測を用意する。

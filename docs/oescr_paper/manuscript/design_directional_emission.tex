@@ -1,0 +1,85 @@
+\subsubsection{観測方向への透過と分光強度}
+\label{sec:design-directional-emission}
+準位収支で用いる脱出係数は、局所の全方向にわたる再吸収の効果を近似する。分光器が受け取る光は、指定した視線、開口、波長範囲の出射光である。図\ref{fig:design-escape-vs-view}の二つの経路を区別し、放射捕獲を近似した準位密度と、観測方向の放射をそれぞれ評価する\cite{zhu2015}。
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  frame/.style={draw=black!45, fill=blue!5, rounded corners=1.4pt},
+  ray/.style={-{Latex[length=1.75mm]},draw=blue!65!black,semithick},
+]
+  \node[font=\small\bfseries] at (-3.85,2.25) {(a) 準位収支の局所脱出係数};
+  \draw[frame] (-6.5,-0.5) rectangle (-1.15,1.65);
+  \coordinate (emit) at (-4.2,0.57);
+  \foreach \x/\y in {-6.5/0.85,-5.55/1.65,-3.68/1.65,-1.15/1.06,-2.56/-0.5,-4.97/-0.5}
+    \draw[ray] (emit) -- (\x,\y);
+  \fill[blue!65!black] (emit) circle (1.8pt);
+  \node[fill=blue!5,inner sep=1.5pt] at (-2.51,0.21) {$s_b(\boldsymbol r,\hat{\boldsymbol\Omega})$};
+  \node at (-3.85,-0.92) {方向と周波数を平均して$\Gamma_{ul}(\boldsymbol r)$を得る};
+  \node[font=\small\bfseries] at (3.64,2.25) {(b) 分光器へ向かう視線};
+  \draw[frame] (1.2,-0.5) rectangle (6.77,1.65);
+  \fill[blue!13] (1.2,0.1) rectangle (3.25,0.79);
+  \fill[blue!20] (3.25,0.1) rectangle (6.77,0.79);
+  \draw[black!55,dashed] (3.25,-0.35) -- (3.25,1.49);
+  \node[draw=black!45,fill=black!5,align=center,inner sep=3pt] (sensor) at (0.38,0.45) {受光};
+  \draw[ray] (6.77,0.45) -- (sensor.east);
+  \node at (2.20,1.08) {手前の層};
+  \node at (4.99,1.08) {奥の層};
+  \node[font=\footnotesize] at (1.20,-0.20) {$s=0$};
+  \node[font=\footnotesize] at (6.47,-0.20) {$s=L$};
+  \node at (3.64,-0.92) {経路の順序と周波数を保って出射光を得る};
+\end{tikzpicture}
+\caption{局所の放射捕獲と観測方向の輸送の区別。左の境界は放射が出ていく面を示す。右では、奥の層の発光が手前の層を通ってから受光される。}
+\label{fig:design-escape-vs-view}
+\end{figure}
+
+\paragraph{観測される積分光子強度}
+視線座標$s$は観測側の境界を$0$、反対側を$L$とする。上・下準位を$u,l$とし、誘導放出が無視でき、線の規格化プロファイル$P_\nu$が経路に沿って一定である場合、下準位の柱密度を$\chi_l(s)=\int_0^s n_l(s')\,ds'$とおく。式\eqref{eq:design-escape-opacity}の係数$C_{lu}$により、光学厚さは$\tau_\nu(s)=C_{lu}P_\nu\chi_l(s)$となる。柱密度$\chi_l$の単位は$\mathrm{m^{-2}}$であり、局所脱出近似で使う無次元の線中心光学厚さは$C_{lu}P_{\nu_0}\chi_l$である。入射光をゼロとした自己発光では、出射する線の積分光子放射輝度は
+\begin{equation}
+\begin{aligned}
+T_{\rm col}(\chi_l)&=\int P_\nu e^{-C_{lu}P_\nu\chi_l}\,d\nu,\\
+\mathcal I^\gamma_{ul}
+  &=\frac{A_{ul}}{4\pi}\int_0^L n_u(s)\,T_{\rm col}\bigl(\chi_l(s)\bigr)\,ds .
+\end{aligned}
+\label{eq:design-directional-line}
+\end{equation}
+$\mathcal I^\gamma_{ul}$の単位は光子$\mathrm{\,m^{-2}\,s^{-1}\,sr^{-1}}$である。$n_u A_{ul}$は体積当たりの全方向の放射光子率である。式\eqref{eq:design-directional-line}は、同じプロファイルと一つの柱密度により周波数積分をまとめられる場合の式である。温度や速度が場所で異なり、線形状や中心が変わる場合は、区間ごとの吸収係数を周波数別に積分する。重なった線を互いに吸収する場合は、式\eqref{eq:design-radiation-rates}で用いる共通の放射場を計算する。
+
+\paragraph{領域を横切る光路の実装}
+現行の視線行列は、各領域の発光に通過長を掛けて加算する。吸収を扱う場合は、幾何側から\textbf{受光側からの順序付き区間}を渡す。区間は領域IDと長さ$\Delta s_i$を持ち、同じ殻を二度横切る場合は二つの区間として保持する。区間内で自発発光係数$j_{\nu,i}^{\gamma}$と吸収係数$\kappa_{\nu,i}$を一定とすると、出射する分光光子放射輝度は
+\begin{equation}
+\mathcal I_{\nu,\rm out}^{\gamma}
+=\mathcal I_{\nu,\rm in}^{\gamma}\exp\!\left(-\sum_i\Delta\tau_{\nu,i}\right)
++\sum_i
+  e^{-\sum_{h<i}\Delta\tau_{\nu,h}}\,
+  j_{\nu,i}^{\gamma}\Delta s_i\,E_0(\Delta\tau_{\nu,i}),\qquad
+E_0(t)=\frac{1-e^{-t}}{t},
+\label{eq:design-directional-layers}
+\end{equation}
+となる。$\Delta\tau_{\nu,i}=\kappa_{\nu,i}\Delta s_i$であり、$E_0(0)=1$とする。小さい$t$では\code{expm1}を用いて差の打ち消しを避ける。各周波数で手前から透過率を積み上げ、最後に外側の入射成分を加える。区間が有限で順序が確定していれば、同じ処理を各視線に使える。非負の吸収を仮定する経路では、吸収係数や光学厚さの定義に反する候補を無効とする。
+
+組込み位置は、発光計算と装置応答の間の視線投影である。静的な区間列と分光器の設定を準備し、候補ごとに$j_\nu$、$\kappa_\nu$、出射光を更新する。装置へは波長基準を揃えた分光放射輝度を渡す。エネルギー基準では$I_\nu=h\nu\,\mathcal I_\nu^\gamma$、真空波長のnm軸では$I_{\lambda,\rm nm}=(c/\lambda_{\rm m}^2)10^{-9}I_\nu$となる。受光面積と受入方向の中で輝度が変わる場合は、光路ごとに求めた輝度を、受光面に対する角度$\alpha$を用いて$\cos\alpha\,dA\,d\Omega$で積分する。透過率や露光時間は装置側で該当する段階に適用する。集光の係数は、媒質中の全方向脱出係数とは独立である。
+
+\paragraph{現行の近似と比較方法の選択}
+\begin{table}[!htbp]
+\centering\small
+\begin{tabularx}{\linewidth}{p{31mm}YY}
+\toprule
+構成 & 準位収支 & 観測側に渡す放射 \\
+\midrule
+薄い線 & $A_{ul}$による自発放射 & 入射光がないときは自発発光の線積分。$\tau\to0$で式\eqref{eq:design-directional-layers}と一致。 \\
+現行の有効放射 & 指定$\beta$や指定光学厚による$\Aeff$ & $\Aeff$を使った有効発光を加算。観測方向の減衰を別途重ねない。 \\
+局所脱出近似と視線輸送 & 適用条件を満たすとき$\Gamma_{ul}(\boldsymbol r)A_{ul}$ & 得られた密度から自発放射の$A_{ul}$で発光を作り、式\eqref{eq:design-directional-layers}で一度減衰させる。 \\
+放射場との連成 & 自発・誘導放出と吸収を共通放射場から評価 & 同じ輸送計算が返す観測方向の出射光を使う。 \\
+\bottomrule
+\end{tabularx}
+\caption{放射捕獲の扱いと観測予測の組。後二行は設計案であり、準位密度と観測の両方に同じ減衰を重ねない。}
+\label{tab:design-radiation-paths}
+\end{table}
+
+添付の相対強度を使う場合は、応答適用後に同じ規則で積分した成分の集合$\mathcal W$を定め、$r_i=I_i/\sum_{k\in\mathcal W}I_k$とする。積分光子強度、エネルギー強度、装置の信号はそれぞれ対応する単位で比較する。ピーク高を使う場合は、装置応答を通した予測から実測と同じ波長窓で取り出す。幅や吸収が変われば積分強度とピーク高の関係も変わる。相対化では波長依存の感度は残るため、応答をそろえ、正の分母と共通の採用線集合を準備時に確認する。
+
+同じ総和で割った成分は$\sum_i r_i=1$を満たす。誤差を伝播する場合は$S=\sum I_i$として$D_{ij}=(\delta_{ij}-r_i)/S$を用い、一次近似で$D C_I D^{\mathsf T}$を求める。一成分を固定の規則で外して線形従属を除き、残る成分間の相関を含む共分散で残差を作る。現行の窓の線比による比較は第\ref{sec:design-fit}節と式\eqref{eq:objective}の経路で扱う。総和規格化を追加するときも、比較側で誤差と有効行を準備する。
+
+確認例は薄い線の極限、均一な一層、および順序が効く二層とする。例えば両層の光学厚さが$\ln 2$、入射がゼロで、源関数$j_\nu/\kappa_\nu$が手前4、奥2であれば、出射は2.5である。層の順序を逆にすると2となる。積算した領域別通過長だけではこの差が消える。加えて、共通の光量倍率を変えたときの相対強度の不変性、同じ波長ビンでの絶対強度の単位を確認する。

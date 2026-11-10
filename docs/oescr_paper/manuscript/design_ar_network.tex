@@ -1,0 +1,80 @@
+\subsubsection{Ar原子の準位別モデルを組む}
+\label{sec:design-ar-network}
+Ar Iの発光を組み立てるときは、基底状態$g$、$3p^54s$の四準位、$3p^54p$の十準位を、電子配置とPaschen表記を対応させて扱う。$4s$の共鳴準位は$1s_2,1s_4$、準安定準位は$1s_3,1s_5$である。基底から数えた$4s$のエネルギーは低い順に$1s_5$が11.548 eV、$1s_4$が11.624 eV、$1s_3$が11.723 eV、$1s_2$が11.828 eVである。この順に$J$は$2,1,0,1$で、統計重率$2J+1$は$5,3,1,3$となる。$4p$は$2p_1$から$2p_{10}$までで、可視・近赤外の$4p\to4s$線はこの上下準位の組で識別する\cite{nist,boffard2010,oconnor}。資料で高励起群を$hl$と書く場合も、状態別に扱う$5s$と$3d$の準位、または有効群にまとめる構成準位を特定する。波長を合わせる際は、準位対と空気・真空波長の定義を照合する。
+
+図\ref{fig:design-ar-paths}に経路の選択を模式的に示す。受光する4p$\to$4s線の組と、電子衝突や高準位からの供給として使う反応は別々に選ぶ。
+
+\begin{figure}[!htbp]
+\centering
+\begin{tikzpicture}[
+  font=\small,
+  level/.style={draw=black!40, rounded corners=1.5pt, fill=blue!4,
+    align=center, text width=4.8cm, minimum height=7.5mm},
+  endpoint/.style={level,text width=2.8cm,fill=black!4},
+  excitation/.style={-{Latex[length=1.7mm]},draw=black!65,semithick},
+  light/.style={-{Latex[length=1.7mm]},draw=blue!65!black,semithick},
+  optional/.style={-{Latex[length=1.7mm]},dashed,draw=black!65,semithick},
+]
+  \node[level] (g) at (0,0) {基底Ar $g$（既知密度）};
+  \node[level] (s) at (0,1.45) {$4s$：共鳴 $1s_2,1s_4$／準安定 $1s_3,1s_5$};
+  \node[level] (p) at (0,2.90) {$4p$：$2p_1$～$2p_{10}$};
+  \node[level] (h) at (0,4.35) {高励起群：$5s,3d$};
+  \node[endpoint] (ion) at (5.8,4.35) {電離先 $\mathrm{Ar}^+$};
+  \node[endpoint] (wall) at (5.8,1.45) {壁・消光による損失};
+  \draw[black!60,semithick] (g.west) -- (-4.7,0) -- (-4.7,4.35);
+  \foreach \item in {s,p,h}
+    \draw[excitation] (-4.7,0 |- \item.west) -- (\item.west);
+  \node[align=center,anchor=north] at (-3.62,-0.17) {基底からの\\電子衝突励起};
+  \draw[optional] ([xshift=-10mm]s.north) -- ([xshift=-10mm]p.south)
+    node[midway,left,font=\footnotesize] {段階励起};
+  \draw[light] ([xshift=10mm]h.south) -- ([xshift=10mm]p.north)
+    node[midway,right,font=\footnotesize] {カスケード};
+  \draw[light,thick] ([xshift=10mm]p.south) -- ([xshift=10mm]s.north)
+    node[midway,right,font=\footnotesize] {主なOES線};
+  \draw[light] ([xshift=10mm]s.south) -- ([xshift=10mm]g.north)
+    node[midway,right,font=\footnotesize] {共鳴準位からの放射};
+  \draw[optional] (s.east) -- (wall.west);
+  \draw[optional] (s.north east) -- (3.9,1.83) -- (3.9,3.975)
+    node[midway,right,font=\footnotesize] {電離} -- (ion.south west);
+\end{tikzpicture}
+\caption{Arの準位群と代表的な経路。青は放射、破線は条件に応じて加える例を示す。収支は準位IDと反応を個別に与えて生成する。}
+\label{fig:design-ar-paths}
+\end{figure}
+
+\par\smallskip\noindent\begin{minipage}{\linewidth}
+\centering\small
+\begin{tabularx}{\linewidth}{p{26mm}YY}
+\toprule
+準位・成分 & 入力または未知量としての扱い & 収支へ追加するときに揃える情報 \\
+\midrule
+基底$g$ & 圧力・気体温度・Arモル分率から密度を与える & 他の状態への励起・電離に使う。同じ運転条件で基底の枯渇まで求めるにはArの粒子収支が要る。 \\
+共鳴$1s_2,1s_4$ & 放射の終端、外部密度、または解く準位 & 解く場合は電子衝突やカスケードの供給、基底への共鳴放射、再吸収の扱いと他の移行・消光を定める。 \\
+準安定$1s_3,1s_5$ & 状態別の外部密度、または解く準位 & 解く場合は供給に加え、壁失活、消光、状態間移行、段階電離等の流出を確認する。 \\
+発光$2p_1$～$2p_{10}$ & 線の上準位として密度を解く & 基底・$4s$・高励起群からの供給を区別し、対象外波長も含めて有効な放射分岐と衝突損失を評価する。 \\
+高励起$5s,3d$ & 供給を明示する場合は解く準位 & 励起断面積と各準位の放射・衝突損失を揃える。有効群で扱う場合は群内の配分と枝への有効収率を定める。 \\
+イオン$\mathrm{Ar}^+$ & 電離先として宣言、外部密度、または解くイオン状態 & イオン密度を解くなら流出・再結合などを含める。電子密度や電子エネルギーも決めるには対応する収支を加える。 \\
+\bottomrule
+\end{tabularx}
+\captionof{table}{Arの準位を追加するときの密度と反応の選び方。圧力、壁、輸送条件に応じて寄与を調べる\cite{bogaerts1998,williamson}。}
+\label{tab:design-ar-levels}
+\end{minipage}\par\smallskip
+
+現行のAr候補pack \code{ar\_4p\_six\_kernel\_candidate.yaml}は、$2p_1,2p_6,2p_7,2p_8,2p_9,2p_{10}$の六準位について基底直接励起の六断面積と17放射分岐を定義する。\code{ar\_4p\_alexis\_extension.yaml}を合成すると、$2p_2,2p_3$が加わり、八準位、八断面積、24分岐になる。八つの断面積は同じZenodo原本から選んだ各200点で、エネルギー上端は1000 eVである\cite{schmalzried,nist,oconnor}。原本には$2p_4$と$2p_5$の合算励起があり、この二準位の個別入力には採用していない。現行の両packでは$4s$を放射先の終端として宣言する。$4s$を解く場合は、該当する終端宣言を外し、状態と出入りする反応を定義する。
+
+対象ケースは、\path{examples/benchmarks/ar_six_kernel_candidate}の\code{case\_truth.yaml}である。\code{species\_packs}を次のように設定すると、既存の順計算で八準位の基底直接励起を評価できる。このケースの気体条件とVIS、NIRの観測設定を用いた順計算で、両チャネルと八準位の出力を確認した。
+\begin{verbatim}
+species_packs:
+  - yaml_file: ../../data/species_packs/ar_4p_six_kernel_candidate.yaml
+  - yaml_file: ../../data/species_packs/ar_4p_alexis_extension.yaml
+\end{verbatim}
+準位収支を拡張する際は、観測したい上準位と全放射分岐を揃え、$4s$起点の段階励起、カスケード、消光、捕獲のうち採用する経路を定める。添付の内訳で$4s$、$4p$、$5s$、$3d$をそれぞれ4、10、4、12準位で解く場合は未知密度が30個になる。高励起準位から基底への共鳴分岐は、準位対と放射データが確定した線ごとに与える。例えば$1s_5$の段階励起を評価するには、状態別の外部密度と対応する断面積を与える。同梱の\code{Ar1s5\_to\_2p6.csv}は感度調査用の有効入力であり、状態別の実験検証には対応する断面積が別に必要である。$1s_5$を未知準位として解くなら、励起や放射供給と競合する流出を定める。定常状態に見える放電でも、中性Arの滞在時間により準安定準位の緩和が制限される条件がある\cite{williamson}。
+
+\subsubsection{反応候補の数と断面積の確認を分ける}
+反応候補表の11群は、基底から$4s,4p,5s,3d$への励起、$4s$内の移行、$4s$から$4p,5s,3d$への段階励起、二群の逆過程と$4s$からの電離を挙げている。記載数の合計は154で、QDBと記載された第1～8行は140件、逆過程と電離を式から求める残り三行は14件である。この数は候補表の集計である。QDBでは反応とその数値データセットが別に管理され、個別準位とプール状態の表現も関連付けられる\cite{qdb2022}。したがって採用する行ごとに、初期・終状態、過程、データセットIDと版、原著、単位、エネルギー基準、適用域、変換と利用条件を確認する。群の合算値を個々の準位に複製したり、同じ個別過程と群の過程を同時に数えたりすると、供給が過大になる。
+
+この候補表では、第10行の$4s$内移行の逆過程に第7行を参照する記載がある。第7行の生成先は$5s$であり、$4s$内移行と準位対が一致しない。第5行は$4s$内移行を記しているが、群の表記だけから個々の順逆を確定できない。元データで双方の準位を一件ずつ特定し、準位エネルギーの順序と統計重率を照合してから式\eqref{eq:design-superelastic}を適用する。第9行の$4s\to g$も、第1行から同じ初期・終状態を入れ替えた直接過程に限って導出できる。第11行の電離近似は状態ごとの電離閾値と適用根拠を必要とする。これらの確認が済むまで、該当する断面積を検証済みの入力に数えない。
+
+\subsubsection{放射分岐と観測で区別できる量}
+上準位$u$から下準位$\ell$への体積光子放射率は$\Phi_{u\ell}=n_u^*\Aeff_{u\ell}$である。上準位からの全損失頻度を$D_u$とすると、ある経路で供給した粒子がこの線を放射する収率は、単一準位の式\eqref{eq:single}では$\Aeff_{u\ell}/D_u$となる。例えば現行packの$2p_6$には763.51、800.62、922.45 nmの三分岐があり、光学的に薄く放射だけが損失を担う場合、763.51 nmの収率は$A_{763}/\sum_\ell A_{u\ell}\simeq0.71$である。観測装置がこの線だけを測る場合も、残り二分岐は$D_u$に入る。比較する観測行は装置とデータ品質に合わせて選び、準位の収支に用いる枝は物理モデルで選ぶ。
+
+光学的に薄く、波長応答を補正した同一視線の光子強度を比べるなら、同じ上準位から出る二線の比では$n_u^*$が相殺される。例えば$2p_6$の763.51/800.62 nm光子比は、この極限で$A_{763}/A_{800}=5.0$となる。これは放射分岐や装置応答の確認に使える。異なる上準位の線比には各準位の生成・損失が現れるが、同じ供給密度や規格化線に依存する場合もある。ALEXISの公開比較では、プローブで求めた$\Te$と$\nelec$を固定しても、基底直接励起のモデルは、論文の10\%の相対幅を分子と分母に伝播させた範囲から、比較した六線比のうち四つで外れる。差の原因を特定するには、準安定密度や電子状態などを別の観測で拘束し、経路を一つずつ変えた予測を比較する。OESに合わせて求めた準安定密度や滞在時間は、その同じOESへの再現に使った調整量として扱う\cite{williamson}。Ar CCPの準位密度も元の絶対校正OESから換算した値なので、元スペクトルと同時に使う場合は、共通する測定情報を考慮する\cite{tsagkaridis,oconnor}。
