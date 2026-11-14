@@ -160,7 +160,10 @@ def _apply_namespace(pack_cfg: Dict[str, Any], namespace: str) -> Dict[str, Any]
     transition_map = _optional_id_map(out.get("transitions", []), namespace)
 
     for state in out.get("states", []):
-        state["id"] = state_map[str(state["id"])]
+        state_id = str(state["id"])
+        if state_map[state_id] != state_id:
+            state.setdefault("species", state_id.split("_")[0])
+        state["id"] = state_map[state_id]
     for reaction in out.get("reactions", []):
         _namespace_reaction(reaction, state_map, reaction_map)
     for transition in out.get("transitions", []):

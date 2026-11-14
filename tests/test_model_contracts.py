@@ -33,6 +33,7 @@ from oescr.physics.cr_processes import (
     sum_process_contributions,
 )
 from oescr.physics.rates import RateCalculator, resolve_reaction_rate_spec
+from oescr.physics.trapping import escape_factor
 from oescr.physics.wall import effective_wall_loss_rate_s, thermal_speed_m_s
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -386,7 +387,7 @@ def test_relative_shape_reports_electron_density_gain_confounding() -> None:
     inverse["inference_mode"] = "relative_shape"
     solver = InverseSolver(case, inverse)
 
-    assert any("absolute scale is confounded" in warning for warning in solver.assessment.warnings)
+    assert any("can confound electron-density scale" in warning for warning in solver.assessment.warnings)
 
 
 @pytest.mark.parametrize(
@@ -706,6 +707,12 @@ def test_cr_condition_estimate_failure_preserves_spectrum(monkeypatch: pytest.Mo
     )
 
 
+def test_slab_escape_factor_resolves_thin_and_thick_limits() -> None:
+    assert escape_factor(0.0) == 1.0
+    assert escape_factor(1.0e-9) == pytest.approx(1.0 - 0.5e-9, rel=1.0e-13)
+    assert escape_factor(1.0e8) == pytest.approx(1.0e-8, rel=1.0e-13)
+
+
 def test_unimplemented_trapping_geometry_is_rejected() -> None:
     case = ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "combined_case.yaml"
     cfg = load_yaml(case)
@@ -803,3 +810,28 @@ def test_wall_loss_requires_mass_and_applies_explicit_flux_factor() -> None:
     )
 
     assert np.isclose(quarter, 0.25 * full)
+
+
+def test_wall_loss_requires_dimensions_only_when_active() -> None:
+    wall_cfg = {"model": "gamma_thermal", "gamma_default": 0.1}
+    args = (300.0, "Ar_meta", "Ar", 39.948)
+    with pytest.raises(ValueError, match="characteristic_length_m.*chamber_radius_m.*chamber_height_m"):
+        effective_wall_loss_rate_s(wall_cfg, {"chamber_radius_m": 0.1}, *args)
+    expected = effective_wall_loss_rate_s(wall_cfg, {"chamber_radius_m": 0.1, "chamber_height_m": 0.1}, *args)
+    assert effective_wall_loss_rate_s({**wall_cfg, "characteristic_length_m": 0.025}, {}, *args) == pytest.approx(expected)
+    assert effective_wall_loss_rate_s({**wall_cfg, "gamma_default": 0.0}, {}, *args) == 0.0
+
+
+def test_namespaced_species_retains_implicit_physical_species_and_wall_rate() -> None:
+    case = load_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "combined_case.yaml")
+    case["states"][0].pop("species")
+    case["states"][0]["mass_amu"] = 39.948
+    case["wall"] = {"model": "gamma_thermal", "characteristic_length_m": 0.025, "gamma": {"X": 0.1}}
+    reference = OESCRModel(case).predict()
+    case["species_packs"] = [{
+        "namespace": "pack",
+        **{key: case.pop(key) for key in ("states", "reactions", "transitions")},
+    }]
+    namespaced = OESCRModel(case).predict()
+    assert namespaced.state_registry.state("pack:X_excited").species == "X"
+    np.testing.assert_array_equal(namespaced.zone_atomic_emissivity, reference.zone_atomic_emissivity)

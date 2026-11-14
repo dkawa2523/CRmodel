@@ -84,7 +84,7 @@ def test_benchmark_report_generation_writes_expected_artifacts(tmp_path: Path) -
         assert output.stat().st_size > 0
 
     summary = load_yaml(output_directory / "analysis_summary.yaml")
-    assert summary["saved_fit"] == {"success": True, "cost": cost}
+    assert summary["saved_fit"] == {"success": True, "measurement_defined": True, "cost": cost}
     optimized = next(row for row in summary["scenario_summary"] if row["scenario"] == "opt")
     assert optimized["cost"] == cost
     assert optimized["prediction_source"] == "saved"

@@ -94,6 +94,12 @@ def _feature_covariance_from_config(item: Dict[str, Any]) -> FeatureCovariance |
     return FeatureCovariance(names=names, cholesky=cholesky)
 
 
+_MEASUREMENT_DECLARATIONS = {
+    "output_basis", "output_unit", "calibration_reference",
+    "wavelength_medium", "spectral_sampling", "spectral_axis_unit",
+}
+
+
 def _measurement_data_lines(lines: Iterable[str], metadata: Dict[str, str]) -> Iterator[str]:
     for line in lines:
         stripped = line.lstrip()
@@ -102,7 +108,10 @@ def _measurement_data_lines(lines: Iterable[str], metadata: Dict[str, str]) -> I
             continue
         key, separator, value = stripped[1:].partition(":")
         if separator:
-            metadata[key.strip()] = value.strip()
+            key, value = key.strip(), value.strip()
+            if key in _MEASUREMENT_DECLARATIONS and key in metadata and metadata[key] != value:
+                raise ValueError(f"Measurement CSV contains conflicting '{key}' declarations.")
+            metadata[key] = value
 
 
 def _optional_float(value: str | None, *, column: str, row_number: int, path: str | Path) -> float:
@@ -231,7 +240,11 @@ def load_measurement_csv(
         csv_value = metadata.get(metadata_field)
         if declared is not None and csv_value is not None and str(declared) != csv_value:
             raise ValueError(f"Measurement '{path}' declares conflicting {metadata_field} in YAML and CSV metadata.")
-    for metadata_field, expected in (("wavelength_medium", "air"), ("spectral_sampling", "bin_average")):
+    for metadata_field, expected in (
+        ("spectral_axis_unit", "nm"),
+        ("wavelength_medium", "air"),
+        ("spectral_sampling", "bin_average"),
+    ):
         if metadata_field in metadata and metadata[metadata_field] != expected:
             raise ValueError(f"Measurement '{path}' requires {metadata_field}={expected} when declared.")
     _validate_pointwise_sigma(path, sigma_array, len(wavelength), ordinary_mask)

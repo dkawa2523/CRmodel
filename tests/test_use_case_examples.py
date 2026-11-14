@@ -134,6 +134,7 @@ def test_undefined_ratio_at_fit_saves_results_but_fails_cli(tmp_path: Path) -> N
 
     result = load_yaml(output / "result.yaml")
     assert result["success"]  # The optimizer terminated on the fallback penalty.
+    assert result["measurement_defined"] is False
     assert result["assessment"]["measurement_objective"] == "undefined"
     assert result["assessment"]["targets"]["target_density_m3"]["reason"] == "measurement_objective_undefined"
     assert any("Predicted emission ratios are undefined" in warning for warning in result["warnings"])

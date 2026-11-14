@@ -7,7 +7,7 @@
 |---|---|
 | physical_band_analytic | 解析的な放射量・CRの保存則 |
 | common_state_ar_o2、common_state_ar_cl2 | 狭帯域の複数観測に共通するTe/ne |
-| ar_six_kernel_candidate | 二広帯域channel、六kernel、共有Te、packageから標準結果まで |
+| ar_six_kernel_candidate | 二広帯域の六励起カーネル、共有Teの回復と保留発光の予測 |
 | nf3_ar_ccp_clean_2023、cl2_ar_icp_fuller2001 | 五視線と既存のrelative-shape workflow |
 
 ```bash

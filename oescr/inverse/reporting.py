@@ -8,19 +8,24 @@ the one YAML summary used by both direct and project-based runs.
 from __future__ import annotations
 
 import csv
+import hashlib
+import io
 import re
 from collections.abc import Iterator, Mapping
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any, Dict, Sequence
+
+import numpy as np
 
 from ..data.provenance import file_sha256
+from ..forward.reporting import write_plasma_state
 from ..io.normalize import RATIO_INFERENCE_MODES
 from ..io.run_output import load_result_mapping, publish_result, resolve_result_file
 from ..io.yaml_loader import rebase_config_paths, save_yaml
+from .spectral_fit import SpectralFit
 
 if TYPE_CHECKING:
     from .optimize import FitResult
-    from .spectral_fit import SpectralFit
 
 
 _SAFE_STEM = re.compile(r"[^A-Za-z0-9_.-]+")
@@ -54,6 +59,9 @@ def load_fit_result(
 
     result_path = Path(path).resolve()
     result = load_result_mapping(result_path)
+    if "success" in result and "measurement_defined" not in result:
+        assessment = result.get("assessment") or {}
+        result["measurement_defined"] = assessment.get("measurement_objective") != "undefined"
     if not include_audit:
         return result
 
@@ -67,6 +75,71 @@ def load_fit_result(
     for field in _AUDIT_FIELDS:
         _restore_audit_field(result, manifest, result_dir, field)
     return result
+
+
+def _read_saved_spectrum(path: Path, entry: Dict[str, Any], content: bytes) -> SpectralFit:
+    reader = csv.DictReader(io.StringIO(content.decode("utf-8"), newline=""))
+    required = {
+        "wavelength_nm", "measured", "predicted", "sigma", "used_for_fit", "pixel_status",
+        "pixel_width_nm", "valid_pixels", "detector_indices",
+    }
+    if not required.issubset(reader.fieldnames or ()):
+        raise ValueError(f"Saved spectrum lacks detector support in {path}. Regenerate the fit.")
+    rows = list(reader)
+    if not rows:
+        raise ValueError(f"Saved spectrum has no detector rows: {path}.")
+
+    def column(name: str) -> np.ndarray:
+        return np.asarray([float(row[name]) if row[name] else np.nan for row in rows])
+
+    def mask(name: str) -> np.ndarray:
+        values = [row.get(name, "0") for row in rows]
+        if any(value not in {"0", "1"} for value in values):
+            raise ValueError(f"Invalid detector mask '{name}' in {path}.")
+        return np.asarray([value == "1" for value in values])
+
+    return SpectralFit(
+        instrument_id=str(entry["instrument_id"]),
+        observation_id=str(entry["observation_id"]),
+        prediction_key=str(entry["prediction_key"]),
+        output_basis=str(entry["output_basis"]),
+        output_unit=str(entry["output_unit"]),
+        wavelength_nm=column("wavelength_nm"),
+        measured=column("measured"),
+        predicted=column("predicted"),
+        sigma=column("sigma") if any(row["sigma"] for row in rows) else None,
+        used_for_fit=mask("used_for_fit"),
+        pixel_status=np.asarray([row["pixel_status"] for row in rows]),
+        pixel_width_nm=column("pixel_width_nm"),
+        windows=entry.get("windows", []),
+        detector_indices=np.asarray([int(row["detector_indices"]) for row in rows]),
+        valid_pixels=mask("valid_pixels"),
+        used_for_score=mask("used_for_score"),
+        ratio_pairs_used=entry.get("ratio_pairs_used"),
+    )
+
+
+def load_fit_spectra(result_dir: str | Path, result: Mapping[str, Any]) -> list[SpectralFit]:
+    """Read the published detector records for an already loaded inverse result."""
+    result_dir = Path(result_dir).resolve()
+    entries = result.get("spectral_fits")
+    if not entries:
+        raise ValueError("result.yaml has no saved spectra. Regenerate the fit.")
+    records: list[SpectralFit] = []
+    seen: set[str] = set()
+    for entry in entries:
+        path = resolve_result_file(result_dir, entry["file"])
+        content = path.read_bytes()
+        if entry.get("sha256") is None:
+            raise ValueError(f"Saved spectrum lacks a content hash in {path}. Regenerate the fit.")
+        if hashlib.sha256(content).hexdigest() != entry["sha256"]:
+            raise ValueError(f"Saved spectrum differs from the published fit: {path}.")
+        record = _read_saved_spectrum(path, entry, content)
+        if record.observation_id in seen:
+            raise ValueError(f"Duplicate saved observation '{record.observation_id}'.")
+        records.append(record)
+        seen.add(record.observation_id)
+    return records
 
 
 def _restore_audit_field(
@@ -125,6 +198,7 @@ def fit_result_summary(
     warnings, assessment, mode = _public_assessment(fit.assessment)
     summary: dict[str, Any] = {
         "success": bool(fit.success),
+        "measurement_defined": fit.measurement_defined,
         "message": str(fit.message),
         "cost": float(fit.cost),
         "parameters": {name: float(value) for name, value in fit.parameters.items()},
@@ -151,6 +225,10 @@ def write_fit_result(
 
     def write_artifacts(run: Path) -> dict[str, Any]:
         summary = fit_result_summary(fit)
+        if fit.zones:
+            summary["plasma_state"] = write_plasma_state(run, fit.zones, fit.case_opt, fit.fitted_paths)
+        if fit.electron_density_comparisons:
+            summary["electron_density_observations"] = fit.electron_density_comparisons
         if fit.spectral_fits:
             summary["spectral_fits"] = _write_spectral_fits(fit.spectral_fits, run)
         audit_manifest = _write_audit_artifacts(fit, run)
@@ -164,6 +242,8 @@ def write_fit_result(
 
 
 def _fit_artifact_references(summary: Mapping[str, Any]) -> Iterator[str]:
+    if isinstance(state := summary.get("plasma_state"), Mapping) and isinstance(state.get("eedf_file"), str):
+        yield state["eedf_file"]
     if isinstance(case_opt := summary.get("case_opt"), str):
         yield case_opt
     for entry in [*(summary.get("spectral_fits") or []), *(summary.get("audit") or {}).values()]:

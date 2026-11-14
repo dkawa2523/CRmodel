@@ -51,6 +51,7 @@ def test_registered_geometry_plugin_runs_through_public_yaml_path() -> None:
         "n_shells": 3,
         "weight": 1.0,
     }
+    case_cfg["wall"]["characteristic_length_m"] = 0.02
 
     validate_document(case_cfg, "case")
     result = OESCRModel(case_cfg).predict()

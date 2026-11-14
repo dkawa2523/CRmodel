@@ -96,8 +96,11 @@ the same optical response and FFT kernel calculation. Static changes trigger com
 state sections may reuse the plan. The inverse hot path calls
 `predict_spectra`, while `predict` additionally constructs audit diagnostics.
 Hard validity failures, including singular CR systems and invalid densities,
-apply on both paths. Reusing the static plan still validates the supplied
-zone counts and density ownership.
+apply on both paths. The selected electron-driven processes require an explicit
+electron density. Active thermal wall loss requires a characteristic length or
+chamber dimensions. Reusing the static plan still checks zone counts and density
+ownership. Final CLI and fit reporting use `predict_state()` to collect the fitted
+or supplied state, the actual energy PDF, and spectra in the same evaluation.
 
 ## Inverse and result boundary
 
@@ -109,8 +112,12 @@ detector-bin optical prediction separately from the fixed baseline in that case.
 the fit and score selections and the measured features, and assembles the
 residual. Ratio inference requires a contributing measured ratio. The same
 solver preparation checks active terms, parameter destinations and starting
-conditions for `validate` and `run`. Detector geometry and measurement
-support are fixed within one fit, including when response coefficients vary.
+conditions for `validate` and `run`. A case evaluated against prepared
+spectroscopic windows must preserve their physical bindings. Detector bins
+and measurement support are fixed within one fit. Optional independent
+electron-density observations use a zone or path-length projection with
+supplied standard uncertainty. Their residuals contribute to the fit and
+measurement sensitivity on the same rows, with geometry held fixed.
 In relative spectrum fits, automatic gain and offset are estimated with the
 same objective.
 

@@ -10,7 +10,7 @@ OESCRの結果は、指定したEEDF族、粒子密度、線形定常CR、幾何
 | 解析解と保存則 | 線形CR、放射分岐、格子と検出器ビンの積分 | [CRの解析解](../tests/test_cr_analytic.py)、[発光と装置](../tests/test_spectral_sampling.py) |
 | 二バンド生成例 | 線比、actinometry、絶対強度による一変数の回復 | [二バンド例](../examples/use_cases/two_band/README.md) |
 | Ar/O₂、Ar/Cl₂の生成例 | 複数観測で共有するTe・neの回復と保留波長の予測 | [共通状態ベンチマーク](common_state_benchmark.md) |
-| 六カーネルArの生成例 | 広帯域の入力パッケージ、共有Te、別励起カーネルの保留評価 | [六カーネルAr](../examples/benchmarks/ar_six_kernel_candidate/README.md) |
+| 六カーネルArの生成例 | 広帯域スペクトルでの共有Teの回復と別励起カーネルの保留評価 | [六カーネルAr](../examples/benchmarks/ar_six_kernel_candidate/README.md) |
 | NF₃/Ar、Cl₂/Arの生成例 | 文献の運転条件と特徴を参考に生成した複数視線のスペクトル比較 | [生成ベンチマーク](../examples/benchmarks/README_benchmarks.md) |
 | 公開SPOESとBOSCHの測定値 | 同じ装置ビンでの反復差と、線窓面積の比較 | [SPOES](../examples/validation/yuk_2026_spoes/README.md)、[BOSCH](../examples/validation/sayyed_2025_bosch_oes/README.md) |
 | ALEXISのAr線比 | 独立プローブ値を固定した直接励起モデルの線比と同一上準位の分岐比 | [Ar線比](../examples/validation/williamson_2026_alexis/README.md) |

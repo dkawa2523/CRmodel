@@ -174,6 +174,34 @@ def test_validate_project_compiles_the_case_once(monkeypatch) -> None:
     assert len(calls) == 1
 
 
+def test_validate_uses_same_task_selection_as_run(tmp_path: Path) -> None:
+    path = tmp_path / "project.yaml"
+    save_yaml(
+        {
+            "kind": "oescr_project",
+            "case": str(TWO_BAND / "case_truth.yaml"),
+            "inverse": "missing.yaml",
+        },
+        path,
+    )
+    assert cli.main(["validate", str(path)]) == 2
+    assert cli.main(["validate", str(path), "--task", "forward"]) == 0
+    assert cli.main(["run", str(path), "--task", "forward", "--out", str(tmp_path / "forward")]) == 0
+
+    save_yaml(
+        {
+            "kind": "oescr_project",
+            "case": str(TWO_BAND / "case_truth.yaml"),
+            "inverse": {
+                "measurements": [{"instrument_id": "two_band_radiance", "file": "unused.csv"}],
+                "parameter_groups": [{"path": "plasma_state.unknown", "bounds": [1e15, 1e17]}],
+            },
+        },
+        path,
+    )
+    assert cli.main(["validate", str(path)]) == 2
+
+
 def test_inline_inverse_paths_are_relative_to_project_directory(tmp_path: Path) -> None:
     copyfile(TWO_BAND / "measurement.csv", tmp_path / "measurement.csv")
     copyfile(TWO_BAND / "windows.yaml", tmp_path / "windows.yaml")
@@ -229,6 +257,9 @@ def test_installed_cli_forward_and_inverse_write_standard_results(tmp_path: Path
     forward_manifest = load_yaml(forward / "forward_result.yaml")
     assert (forward / forward_manifest["spectra"][0]["file"]).is_file()
     assert (forward / forward_manifest["diagnostics"]).is_file()
+    forward_state = forward_manifest["plasma_state"]
+    assert forward_state["zones"][0]["electron_density"] == {"value_m3": 3.0e16, "role": "fixed_input"}
+    assert (forward / forward_state["eedf_file"]).is_file()
     inverse = tmp_path / "inverse"
     assert cli.main([
         "inverse", str(TWO_BAND / "case_absolute_init.yaml"), str(TWO_BAND / "inverse_absolute.yaml"),
@@ -236,8 +267,106 @@ def test_installed_cli_forward_and_inverse_write_standard_results(tmp_path: Path
     ]) == 0
     persisted = load_yaml(inverse / "result.yaml")
     assert persisted["success"]
+    assert persisted["measurement_defined"]
     assert persisted["parameters"]["electron_density_m3"] == pytest.approx(3.0e16)
+    state = persisted["plasma_state"]
+    zone = state["zones"][0]
+    assert zone["electron_density"]["role"] == "fitted_parameter"
+    assert zone["electron_density"]["value_m3"] == pytest.approx(persisted["parameters"]["electron_density_m3"])
+    energy, distribution = np.loadtxt(
+        inverse / state["eedf_file"], skiprows=1, delimiter=",", unpack=True, usecols=(1, 2),
+    )
+    assert np.trapezoid(distribution, energy) == pytest.approx(1.0)
+    assert zone["eedf"]["mean_energy_eV"] == pytest.approx(np.trapezoid(energy * distribution, energy))
     assert "identifiability" in persisted["audit"]
+
+
+def test_density_observation_constrains_integral_without_separating_zones(tmp_path: Path) -> None:
+    case = load_yaml(TWO_BAND / "case_truth.yaml")
+    case["geometry"]["n_shells"] = 2
+    case["eedf"]["zones"] *= 2
+    case["plasma_state"]["ne_shells_m3"] = [1.0e16, 2.0e16]
+    for values in case["plasma_state"]["radicals"].values():
+        values *= 2
+    inverse = load_yaml(TWO_BAND / "inverse_absolute.yaml")
+    inverse["inference_mode"] = "relative_shape"
+    inverse["parameters"] = [
+        {
+            "name": f"ne_{zone}",
+            "path": f"plasma_state.ne_shells_m3[{zone}]",
+            "scale": "log",
+            "bounds": [1e15, 1e17],
+        }
+        for zone in range(2)
+    ]
+    plain = InverseSolver(case, inverse)
+    plain_residual, _ = plain.evaluate_case(plain.case_cfg)
+    inverse["electron_density_observations"] = [
+        {"id": "density_chord", "path_lengths_m": [0.1, 0.1], "value": 6.0e15, "sigma": 1.0e13},
+    ]
+    solver = InverseSolver(case, inverse)
+    residual, _ = solver.evaluate_case(solver.case_cfg)
+    np.testing.assert_allclose(residual[:-1], plain_residual)
+    assert residual[-1] == pytest.approx(-300)
+
+    fit = solver.fit(audit=True)
+    assert fit.success and fit.measurement_defined
+    assert fit.identifiability is not None
+    assert all(item["local_measurement_support"] == "unresolved" for item in fit.assessment["targets"].values())
+    write_fit_result(fit, tmp_path)
+    result = load_yaml(tmp_path / "result.yaml")
+    observation, = result["electron_density_observations"]
+    assert observation["unit"] == "m^-2"
+    assert observation["predicted"] == pytest.approx(observation["measured"])
+
+    # An independent local observation further fixes one zone and therefore
+    # separates both densities when used with the same line integral.
+    inverse["electron_density_observations"].append({"id": "local", "zone": 0.0, "value": 2e16, "sigma": 1e14})
+    separated = InverseSolver(case, inverse).fit()
+    assert separated.parameters == pytest.approx({"ne_0": 2e16, "ne_1": 4e16})
+    assert all(
+        item["local_measurement_support"] == "no_local_null_direction"
+        for item in separated.assessment["targets"].values()
+    )
+
+
+def test_saved_density_case_replays_with_rebased_geometry(tmp_path: Path) -> None:
+    case = load_yaml(TWO_BAND / "case_absolute_init.yaml")
+    case["__base_dir__"] = str(tmp_path)
+    case["geometry"] = {"mode": "user_field", "weights_file": "weights.csv", "weights_unit": "m", "n_shells": 1}
+    (tmp_path / "weights.csv").write_text("0.2\n", encoding="utf-8")
+    inverse = load_yaml(TWO_BAND / "inverse_absolute.yaml")
+    inverse["electron_density_observations"] = [
+        {"id": "density_chord", "path_lengths_m": [0.25], "value": 7.5e15, "sigma": 1e14},
+    ]
+    solver = InverseSolver(case, inverse)
+    fit = solver.fit()
+    write_fit_result(fit, tmp_path / "fit")
+    result = load_yaml(tmp_path / "fit/result.yaml")
+    fitted_case = load_yaml(tmp_path / "fit" / result["case_opt"])
+    residuals, _ = solver.evaluate_case(fitted_case)
+    assert 0.5 * np.dot(residuals, residuals) == pytest.approx(fit.cost)
+    changed_calibration = deepcopy(fitted_case)
+    changed_calibration["instruments"][0]["calibration"]["absolute"] = False
+    with pytest.raises(ValueError, match="prepared absolute calibration"):
+        solver.evaluate_case(changed_calibration)
+    (tmp_path / "weights.csv").write_text("0.1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="geometry of prepared electron density"):
+        solver.evaluate_case(fitted_case)
+
+
+def test_fixed_density_observation_reports_disagreement_without_changing_fit() -> None:
+    case = load_yaml(TWO_BAND / "case_truth.yaml")
+    case["plasma_state"]["radicals"]["Target"] = [1.6e18]
+    inverse = load_yaml(TWO_BAND / "inverse_ratio.yaml")
+    baseline = InverseSolver(case, inverse).fit()
+    inverse["electron_density_observations"] = [{"id": "local", "zone": 0, "value": 1e16, "sigma": 1e12}]
+    combined = InverseSolver(case, inverse).fit()
+    assert combined.success and combined.parameters == baseline.parameters
+    assert combined.cost == baseline.cost
+    observation, = combined.electron_density_comparisons
+    assert observation["used_for_fit"] is False
+    assert observation["standardized_residual"] == 2e4
 
 
 def test_cli_input_errors_are_short_and_internal_errors_propagate(tmp_path: Path, capsys, monkeypatch) -> None:

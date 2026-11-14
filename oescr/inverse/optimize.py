@@ -8,12 +8,13 @@ from typing import Any, Dict
 import numpy as np
 from scipy.optimize import differential_evolution, least_squares
 
-from ..forward.model import OESCRModel, RuntimeSpectrumModel
+from ..forward.model import OESCRModel, RuntimeSpectrumModel, Spectra, ZoneState
 from ..forward.reporting import forward_diagnostics_payload
 from ..io.normalize import normalize_inverse_config
 from ..io.schema import validate_document
 from ..io.validators import validate_inverse_config
 from ..io.yaml_loader import load_yaml
+from .electron_density import ElectronDensityObservations
 from .identifiability import (
     DerivativeUnavailable,
     JacobianModes,
@@ -23,7 +24,13 @@ from .identifiability import (
 )
 from .laplace import summarize_laplace
 from .measurements import load_canonical_measurements
-from .objectives import _compile_objective_plan, linearize_profiled_spectrum, load_windows, residual_vector
+from .objectives import (
+    _compile_objective_plan,
+    _read_windows,
+    _window_kernel_bindings,
+    linearize_profiled_spectrum,
+    residual_vector,
+)
 from .params import ParameterSet
 from .priors import prepare_constraints
 from .profiles import evaluate_parameter_profiles
@@ -48,18 +55,14 @@ class FitResult:
     # Supplied relative standard uncertainties for the dimensional pixel residuals.
     calibration_uncertainty: Dict[str, float] | None = None
     parameter_profiles: Dict[str, Any] | None = None
+    zones: tuple[ZoneState, ...] = ()
+    fitted_paths: tuple[str, ...] = ()
+    electron_density_comparisons: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def measurement_defined(self) -> bool:
         """Whether every active observation term is defined at the reported point."""
         return not self.aux.get("invalid_predicted_ratios")
-
-
-_RUNTIME_PARAMETER_ROOTS = {"plasma_state", "eedf", "residuals"}
-
-
-def _parameter_root(path: str) -> str:
-    return path.split(".", 1)[0].split("[", 1)[0]
 
 
 class InverseSolver:
@@ -84,10 +87,14 @@ class InverseSolver:
         self._constraints = prepare_constraints(self._case_cfg, self._inv_cfg)
         instrument_cfgs = self.model.instrument_configs_for()
         self._calibration_transforms = self.model.calibration_transforms()
+        self._fitted_paths = tuple(parameter.path for parameter in self.params.params)
+        self._electron_density = ElectronDensityObservations.prepare(
+            self._case_cfg, self._inv_cfg.get("electron_density_observations", []), self._fitted_paths,
+        )
         self.assessment = assess_inference_use_case(
             self._case_cfg,
             self._inv_cfg,
-            (parameter.path for parameter in self.params.params),
+            self._fitted_paths,
         )
         self.measurements = load_canonical_measurements(self._inv_cfg, self._calibration_transforms)
         prediction_keys = self.model.prediction_keys()
@@ -99,14 +106,12 @@ class InverseSolver:
                 raise ValueError(
                     f"Instrument '{instrument_id}' has no forward predictions for keys: {', '.join(sorted(missing))}."
                 )
-        self._windows = load_windows(
-            self._case_cfg,
-            self._inv_cfg,
-            emission_kernel_inventory=self.model.emission_kernel_inventory(),
+        self._windows = _read_windows(self._inv_cfg)
+        self._linked_windows = _window_kernel_bindings(
+            self._case_cfg, self._windows, self.model.emission_kernel_inventory(),
+            parameters=self._inv_cfg["parameters"],
         )
-        runtime_only = bool(self.params.params) and all(
-            _parameter_root(parameter.path) in _RUNTIME_PARAMETER_ROOTS for parameter in self.params.params
-        )
+        runtime_only = self.model.supports_runtime_parameter_paths(self._fitted_paths)
         self._residual_model = self.model.runtime_spectrum_model() if runtime_only else self.model
         self._objective_plan = _compile_objective_plan(
             instrument_cfgs,
@@ -142,14 +147,13 @@ class InverseSolver:
         return self.params.apply_to_case(cfg, x)
 
     def _residual_at(
-        self, x: np.ndarray, *, include_constraints: bool, collect_spectral_fits: bool = False
-    ) -> tuple[Dict[str, Any], np.ndarray, Dict[str, Any]]:
+        self, x: np.ndarray, *, include_constraints: bool,
+    ) -> tuple[np.ndarray, Dict[str, Any]]:
         cfg = self._case_at(x)
-        residual, details = self._evaluate(
+        return self._evaluate(
             self._residual_model, cfg,
-            include_constraints=include_constraints, collect_spectral_fits=collect_spectral_fits,
+            include_constraints=include_constraints, collect_spectral_fits=False,
         )
-        return cfg, residual, details
 
     def _evaluate(
         self,
@@ -159,29 +163,89 @@ class InverseSolver:
         include_constraints: bool,
         collect_spectral_fits: bool,
     ) -> tuple[np.ndarray, Dict[str, Any]]:
+        return self._compare(
+            model.predict_spectra(cfg), cfg,
+            include_constraints=include_constraints, collect_spectral_fits=collect_spectral_fits,
+        )
+
+    def _compare(
+        self,
+        spectra: Spectra,
+        cfg: Dict[str, Any],
+        *,
+        include_constraints: bool,
+        collect_spectral_fits: bool,
+    ) -> tuple[np.ndarray, Dict[str, Any]]:
         residual, details = residual_vector(
-            model.predict_spectra(cfg),
+            spectra,
             self._objective_plan,
             include_gain_prior=include_constraints,
             collect_spectral_fits=collect_spectral_fits,
         )
+        return self._append_state_terms(
+            residual, cfg, include_constraints=include_constraints,
+            comparisons=details if collect_spectral_fits else None,
+        ), details
+
+    def _append_state_terms(
+        self,
+        residual: np.ndarray,
+        cfg: Dict[str, Any],
+        *,
+        include_constraints: bool,
+        comparisons: Dict[str, Any] | None = None,
+    ) -> np.ndarray:
+        blocks: list[np.ndarray] = [residual]
+        if self._electron_density.definitions and (
+            comparisons is not None or np.any(self._electron_density.fitted_rows)
+        ):
+            prediction = self._electron_density.predict(cfg)
+            density_residual = self._electron_density.residuals(prediction)
+            blocks.append(density_residual[self._electron_density.fitted_rows])
+            if comparisons is not None:
+                comparisons["electron_density_observations"] = self._electron_density.compare(prediction, density_residual)
         if include_constraints and (constraints := self._constraints.residuals(cfg)):
-            residual = np.concatenate((residual, constraints))
-        return residual, details
+            blocks.append(np.asarray(constraints))
+        return np.concatenate(blocks) if len(blocks) > 1 else residual
 
     def evaluate_case(
         self, case_cfg: Dict[str, Any], *, include_constraints: bool = True,
     ) -> tuple[np.ndarray, Dict[str, Any]]:
         """Evaluate a candidate case on this problem's fixed observations and objective."""
+        model = self.model
+        calibrated_absolute = self.assessment.mode == "calibrated_absolute"
+        has_fixed_bindings = bool(self._linked_windows or self._electron_density.definitions or calibrated_absolute)
+        if has_fixed_bindings and not model.compiled.is_compatible(case_cfg):
+            model = OESCRModel(case_cfg)
+            case_cfg = model.cfg
+            if calibrated_absolute:
+                calibrations = model.calibration_transforms()
+                for instrument in self._pixel_instruments:
+                    if calibrations.get(instrument) != self._calibration_transforms[instrument]:
+                        raise ValueError(f"Candidate case changes prepared absolute calibration for '{instrument}'.")
+            if self._electron_density.definitions:
+                candidate_geometry = dict(case_cfg["geometry"])
+                prepared_geometry = dict(self._case_cfg["geometry"])
+                candidate_geometry.pop("weights_file", None)
+                prepared_geometry.pop("weights_file", None)
+                if candidate_geometry != prepared_geometry or not np.array_equal(
+                    model.compiled.observation_plan.geometry_matrix,
+                    self.model.compiled.observation_plan.geometry_matrix,
+                ):
+                    raise ValueError("Candidate case changes the geometry of prepared electron density observations.")
+            candidate_bindings = _window_kernel_bindings(case_cfg, self._windows, model.emission_kernel_inventory())
+            for name, binding in self._linked_windows.items():
+                if candidate_bindings[name] != binding:
+                    raise ValueError(f"Candidate case changes the prepared emission binding for window '{name}'.")
         return self._evaluate(
-            self.model, case_cfg, include_constraints=include_constraints, collect_spectral_fits=True,
+            model, case_cfg, include_constraints=include_constraints, collect_spectral_fits=True,
         )
 
     def _objective_residual(self, x: np.ndarray) -> np.ndarray:
-        return self._residual_at(x, include_constraints=True)[1]
+        return self._residual_at(x, include_constraints=True)[0]
 
     def _assessment_residual(self, x: np.ndarray, *, include_constraints: bool = False) -> np.ndarray:
-        _, residual, details = self._residual_at(x, include_constraints=include_constraints)
+        residual, details = self._residual_at(x, include_constraints=include_constraints)
         if details.get("invalid_predicted_ratios"):
             raise ValueError("The measurement objective is undefined at this point because a predicted ratio is undefined.")
         return residual
@@ -219,11 +283,15 @@ class InverseSolver:
         )
         x_opt = lsq.x
 
-        case_opt, r_opt, aux = self._residual_at(
-            x_opt, include_constraints=True, collect_spectral_fits=True
+        case_opt = self._case_at(x_opt)
+        final_prediction = self.model.predict_state(case_opt, audit=audit)
+        r_opt, aux = self._compare(
+            final_prediction.spectra, case_opt, include_constraints=True, collect_spectral_fits=True,
         )
         spectral_fits = aux.pop("spectral_fits", [])
         cost = 0.5 * float(np.dot(r_opt, r_opt))
+        if not np.isfinite(cost):
+            raise ValueError("Final inverse cost is outside the numerical range.")
         result = FitResult(
             x_opt=x_opt,
             case_opt=case_opt,
@@ -233,6 +301,13 @@ class InverseSolver:
             aux=aux,
             parameters=self.params.physical_values(x_opt),
             spectral_fits=spectral_fits,
+            zones=tuple(final_prediction.zones),
+            fitted_paths=self._fitted_paths,
+            electron_density_comparisons=aux.pop("electron_density_observations", []),
+            forward_diagnostics=(
+                forward_diagnostics_payload(final_prediction.forward_result)
+                if final_prediction.forward_result is not None else None
+            ),
         )
         return self._interpret_fit(result, audit=audit)
 
@@ -275,9 +350,7 @@ class InverseSolver:
         def signal(x: np.ndarray) -> np.ndarray:
             cfg = self._case_at(x)
             values = prediction(self._residual_model.predict_spectra(cfg))
-            if include_constraints and (constraints := self._constraints.residuals(cfg)):
-                return np.concatenate((values, constraints))
-            return values
+            return self._append_state_terms(values, cfg, include_constraints=include_constraints)
 
         return residual_jacobian(signal, point, lower, upper)
 
@@ -321,8 +394,6 @@ class InverseSolver:
         if not audit:
             return result
 
-        forward = forward_diagnostics_payload(self.model.predict(result.case_opt))
-
         uncertainty = None
         if can_assess and not self._objective_plan.has_measurement_error_model():
             uncertainty = {
@@ -359,7 +430,6 @@ class InverseSolver:
             result,
             uncertainty=uncertainty,
             identifiability=identifiability,
-            forward_diagnostics=forward,
             parameter_profiles=parameter_profiles,
         )
 

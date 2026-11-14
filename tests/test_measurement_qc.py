@@ -170,7 +170,12 @@ def test_qc_status_excludes_nonvalid_pixels_from_residual(tmp_path) -> None:
     assert np.array_equal(residual, [1.0, 2.0])
 
 
-@pytest.mark.parametrize("metadata", ["wavelength_medium: vacuum", "spectral_sampling: point"])
+@pytest.mark.parametrize(
+    "metadata", [
+        "spectral_axis_unit: angstrom", "wavelength_medium: vacuum", "spectral_sampling: point",
+        "wavelength_medium: vacuum\n# wavelength_medium: air",
+    ],
+)
 def test_incompatible_detector_axis_metadata_is_rejected(tmp_path, metadata: str) -> None:
     path = tmp_path / "metadata.csv"
     _write_csv(path, f"# {metadata}\nwavelength_nm,intensity\n500,1\n501,2\n")

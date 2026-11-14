@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from dataclasses import dataclass
+from math import expm1
 from typing import Any, Dict, Mapping
 
 from ..plugins import PluginBase, PluginRegistry
@@ -21,10 +22,7 @@ def escape_factor(tau0: float, model: str = "slab") -> float:
             f"Escape-factor geometry '{model}' is not implemented; use 'slab' or provide a dedicated plugin."
         )
     tau = max(float(tau0), 0.0)
-    if tau <= 1.0e-12:
-        return 1.0
-    beta = (1.0 - pow(2.718281828459045, -tau)) / tau
-    return float(max(min(beta, 1.0), 1.0e-6))
+    return 1.0 if tau == 0.0 else -expm1(-tau) / tau
 
 
 class _NoTrappingPlugin(TrappingPlugin):

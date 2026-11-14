@@ -13,13 +13,13 @@ from typing import Any, Dict, Iterable, Mapping
 
 import numpy as np
 
-from ..physics.bands import BAND_EMISSION_PLUGINS, BAND_PROFILE_PLUGINS, resolve_band_profile_spec
+from ..physics.bands import BAND_EMISSION_PLUGINS, BAND_PROFILE_PLUGINS, BandEmissionPlugin, resolve_band_profile_spec
 from ..physics.cr_processes import REACTION_FAMILIES, CompiledReactionProcess, compile_reaction_processes
 from ..physics.eedf import EEDF_PLUGINS, resolve_eedf_plugin_spec, validate_energy_grid_limits
 from ..physics.rates import REACTION_RATE_PLUGINS, resolve_reaction_rate_spec
 from ..physics.residuals import resolve_external_densities
 from ..physics.trapping import TRAPPING_PLUGINS, resolve_trapping_spec
-from ..physics.wall import WALL_LOSS_PLUGINS, resolve_gamma, resolve_wall_model_kind
+from ..physics.wall import WALL_LOSS_PLUGINS, resolve_wall_model_kind
 from ..plugins import PluginBase
 from .normalize import RATIO_INFERENCE_MODES
 from .pathmap import get_path, path_tokens, set_path
@@ -52,12 +52,14 @@ def _check_shell_length(name: str, values: Any, expected: int) -> None:
         raise ConfigSemanticError(f"{name} length {n} does not match geometry.n_shells={expected}.")
 
 
-def prepare_case_runtime_densities(cfg: Mapping[str, Any]) -> list[dict[str, float]]:
+def prepare_case_runtime_densities(
+    cfg: Mapping[str, Any], *, requires_electron_density: bool,
+) -> tuple[list[dict[str, float]], dict[str, str]]:
     """Apply the same zone shape and density ownership rules to new and reused state."""
     n_shells = int(cfg.get("geometry", {}).get("n_shells", 1))
     _check_shell_length("eedf.zones", cfg.get("eedf", {}).get("zones", []), n_shells)
     try:
-        return resolve_external_densities(cfg, n_shells)
+        return resolve_external_densities(cfg, n_shells, requires_electron_density=requires_electron_density)
     except ValueError as exc:
         raise ConfigSemanticError(str(exc)) from exc
 
@@ -69,15 +71,11 @@ def _validate_eedf_plugins(case_cfg: Mapping[str, Any]) -> None:
         EEDF_PLUGINS.validate(str(spec["kind"]), spec)
 
 
-def _validated_reaction_processes(
-    case_cfg: Mapping[str, Any], external_like: set[str],
-) -> tuple[CompiledReactionProcess, ...]:
+def _validate_reaction_references(
+    case_cfg: Mapping[str, Any], reactions: tuple[CompiledReactionProcess, ...], external_like: set[str],
+) -> None:
     states = {str(item["id"]): bool(item.get("solve", True)) for item in case_cfg.get("states", [])}
     solved_states = {state_id for state_id, solved in states.items() if solved}
-    try:
-        reactions = compile_reaction_processes(case_cfg)
-    except (KeyError, TypeError, ValueError) as exc:
-        raise ConfigSemanticError(str(exc)) from exc
 
     for reaction in reactions:
         reaction_id = reaction.id
@@ -106,7 +104,6 @@ def _validated_reaction_processes(
                     f"Reaction '{reaction_id}' collider '{collider}' must be an externally supplied density; "
                     "coupling solved-state colliders would make the current CR system nonlinear."
                 )
-    return reactions
 
 
 def _validate_transition_plugins(case_cfg: Mapping[str, Any], external_names: set[str]) -> None:
@@ -162,7 +159,6 @@ def _validate_band_plugins(case_cfg: Mapping[str, Any], available_sources: set[s
         )
 
     for band in case_cfg.get("bands", []):
-        BAND_EMISSION_PLUGINS.validate(str(band["kind"]), band)
         if str(band["kind"]) in _RATE_BAND_KINDS:
             rate_spec = resolve_reaction_rate_spec(band)
             REACTION_RATE_PLUGINS.validate(str(rate_spec["kind"]), rate_spec)
@@ -194,37 +190,35 @@ def _validate_gas_fractions(cfg: Mapping[str, Any]) -> None:
         raise ConfigSemanticError(f"gas_mixture.fractions must sum to 1.0; got {fraction_sum:.12g}.")
 
 
-def _validate_wall_config(cfg: Mapping[str, Any]) -> None:
-    wall_cfg = cfg.get("wall", {})
-    kind = resolve_wall_model_kind(wall_cfg)
-    WALL_LOSS_PLUGINS.validate(kind, wall_cfg)
-    if kind == "gamma_thermal":
-        for state in cfg.get("states", []):
-            if not bool(state.get("solve", True)):
-                continue
-            gamma = resolve_gamma(
-                wall_cfg,
-                str(state["id"]),
-                str(state.get("species", str(state["id"]).split("_")[0])),
-            )
-            if gamma > 0.0 and state.get("mass_amu") is None:
-                raise ConfigSemanticError(
-                    f"State '{state['id']}' needs mass_amu because its wall-loss gamma is non-zero."
-                )
-
-
-def validate_case_and_compile_reactions(cfg: Dict[str, Any]) -> tuple[CompiledReactionProcess, ...]:
-    """Check case semantics and return the validated reaction records for execution."""
+def prepare_case_physics(
+    cfg: Dict[str, Any],
+) -> tuple[tuple[CompiledReactionProcess, ...], dict[str, BandEmissionPlugin], bool]:
+    """Validate the selected physics and resolve its runtime density requirement."""
 
     _validate_case_inventory(cfg)
     _validate_gas_fractions(cfg)
-    external_names = set(prepare_case_runtime_densities(cfg)[0])
+    try:
+        reactions = compile_reaction_processes(cfg)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ConfigSemanticError(str(exc)) from exc
+    bands = cfg.get("bands", [])
+    band_emitters = {str(band["id"]): BAND_EMISSION_PLUGINS.validate(str(band["kind"]), band) for band in bands}
+    requires_electron_density = any(
+        reaction.family == "electron_impact" or reaction.source_state == "e" or "e" in reaction.colliders
+        for reaction in reactions
+    ) or any(
+        band_emitters[str(band["id"])].requires_electron_density or band.get("source_density_key") == "e"
+        for band in bands
+    )
+    _, density_origins = prepare_case_runtime_densities(cfg, requires_electron_density=requires_electron_density)
+    external_names = set(density_origins)
     _validate_eedf_plugins(cfg)
-    reactions = _validated_reaction_processes(cfg, external_names)
+    _validate_reaction_references(cfg, reactions, external_names)
     _validate_transition_plugins(cfg, external_names)
     _validate_band_plugins(cfg, external_names)
-    _validate_wall_config(cfg)
-    return reactions
+    wall_cfg = cfg.get("wall", {})
+    WALL_LOSS_PLUGINS.validate(resolve_wall_model_kind(wall_cfg), wall_cfg)
+    return reactions, band_emitters, requires_electron_density
 
 
 def _validate_inverse_required_sections(inv_cfg: Mapping[str, Any]) -> None:

@@ -15,6 +15,7 @@ import oescr.io.species_packs as species_packs_module
 from oescr.forward.model import OESCRModel
 from oescr.inverse.optimize import InverseSolver
 from oescr.io.yaml_loader import load_yaml, save_yaml
+from oescr.physics.cr_atomic import AtomicCRSolver
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -91,6 +92,69 @@ def test_reused_case_checks_zone_shape_and_required_band_density() -> None:
     del override["plasma_state"]["radicals"]["Target"]
     with pytest.raises(ValueError, match="source_density_key 'Target' has no externally supplied density"):
         model.predict(override)
+
+
+@pytest.mark.parametrize("emission_source", ["reaction", "photon_band", "effective_band"])
+def test_electron_driven_sources_require_explicit_ne_at_compile_and_evaluation(emission_source: str) -> None:
+    fixture = "combined_case.yaml" if emission_source == "reaction" else "case.yaml"
+    case = load_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / fixture)
+    if emission_source == "reaction":
+        case["bands"] = []
+    elif emission_source == "effective_band":
+        case["bands"][0]["kind"] = "effective_excitation_band"
+        case["emission_mode"] = "empirical"
+        case["instruments"][0].pop("calibration")
+    model = OESCRModel(case)
+    missing = model.cfg
+    missing["plasma_state"].pop("ne_shells_m3")
+    with pytest.raises(ValueError, match="plasma_state.ne_shells_m3 is required"):
+        OESCRModel(missing)
+    with pytest.raises(ValueError, match="plasma_state.ne_shells_m3 is required"):
+        model.runtime_spectrum_model().predict_spectra(missing)
+    missing["plasma_state"]["ne_shells_m3"] = [0.0]
+    assert model.predict_state(missing).zones[0].external_densities_m3["e"] == 0.0
+
+
+def test_density_scaled_band_can_run_without_ne() -> None:
+    case = load_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "case.yaml")
+    case["plasma_state"].pop("ne_shells_m3")
+    case["instruments"][0].pop("calibration")
+    case["emission_mode"] = "empirical"
+    case["bands"][0].update(kind="effective_density_band", coefficient=1.0)
+    prediction = OESCRModel(case).predict_state()
+    assert "e" not in prediction.zones[0].external_densities_m3
+    assert next(iter(prediction.spectra.values()))["chord_0"]["intensity"].max() > 0
+
+
+@pytest.mark.parametrize("audit", [False, True])
+def test_predict_state_uses_one_population_evaluation_and_same_spectrum(monkeypatch, audit: bool) -> None:
+    model = OESCRModel.from_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "combined_case.yaml")
+    expected = model.predict_spectra()
+    method = "solve_zone" if audit else "solve_populations"
+    original = getattr(AtomicCRSolver, method)
+    calls = []
+
+    def tracked(solver, zone_index, *args, **kwargs):
+        calls.append(zone_index)
+        return original(solver, zone_index, *args, **kwargs)
+
+    monkeypatch.setattr(AtomicCRSolver, method, tracked)
+    prediction = model.predict_state(audit=audit)
+    assert calls == [0]
+    key = next(iter(expected))
+    np.testing.assert_array_equal(prediction.spectra[key]["chord_0"]["intensity"], expected[key]["chord_0"]["intensity"])
+    zone = prediction.zones[0]
+    assert np.trapezoid(zone.electron_pdf_eV_1, zone.electron_energy_eV) == pytest.approx(1.0)
+    assert zone.effective_electron_temperature_eV == pytest.approx(2.0 * zone.mean_electron_energy_eV / 3.0)
+    assert zone.density_origins["e"] == "plasma_state.ne_shells_m3"
+    assert zone.populations_m3["X_excited"] > 0.0
+    if audit:
+        assert prediction.forward_result.spectra is prediction.spectra
+        assert prediction.forward_result.zone_populations == [zone.populations_m3]
+    else:
+        assert prediction.forward_result is None
+    zone.electron_energy_eV[:] = -1.0
+    assert model.predict_state().zones[0].electron_energy_eV[0] >= 0.0
 
 
 def test_tabulated_eedf_preserves_each_native_grid_and_probability() -> None:

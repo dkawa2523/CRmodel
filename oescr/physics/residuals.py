@@ -22,11 +22,14 @@ def neutral_density_from_pressure(pressure_Pa: float, gas_temperature_K: float) 
     return density
 
 
-def resolve_external_densities(cfg: Mapping[str, Any], zone_count: int) -> list[dict[str, float]]:
+def resolve_external_densities(
+    cfg: Mapping[str, Any], zone_count: int, *, requires_electron_density: bool,
+) -> tuple[list[dict[str, float]], dict[str, str]]:
     """Resolve one owner and one density per species and zone."""
 
     origins = {str(state["id"]): "solved state" for state in cfg.get("states", []) if state.get("solve", True)}
     zones: list[dict[str, float]] = [{} for _ in range(zone_count)]
+    electron_path = "plasma_state.ne_shells_m3"
 
     def add(species: str, values: Any, origin: str, *, per_zone: bool = False) -> None:
         previous = origins.get(species)
@@ -47,6 +50,17 @@ def resolve_external_densities(cfg: Mapping[str, Any], zone_count: int) -> list[
         for zone, value in zip(zones, np.broadcast_to(density, (zone_count,)), strict=True):
             zone[species] = float(value)
 
+    plasma = cfg.get("plasma_state", {})
+    if "ne_shells_m3" in plasma:
+        add("e", plasma["ne_shells_m3"], electron_path, per_zone=True)
+    elif requires_electron_density:
+        raise ValueError(f"{electron_path} is required by the selected reactions or emission bands.")
+    elif "e" in origins:
+        raise ValueError(f"Density species 'e' cannot be a solved state; use '{electron_path}'.")
+    else:
+        # Reserve the electron density key even when the case does not supply it.
+        origins["e"] = electron_path
+
     gas = cfg.get("gas_mixture", {})
     total_neutral = neutral_density_from_pressure(
         float(gas.get("total_pressure_Pa", 1.0)), float(gas.get("gas_temperature_K", 300.0))
@@ -54,8 +68,6 @@ def resolve_external_densities(cfg: Mapping[str, Any], zone_count: int) -> list[
     for species, fraction in gas.get("fractions", {}).items():
         add(str(species), float(fraction) * total_neutral, "gas_mixture.fractions")
 
-    plasma = cfg.get("plasma_state", {})
-    add("e", plasma.get("ne_shells_m3", [0.0] * zone_count), "plasma_state.ne_shells_m3", per_zone=True)
     for section in ("radicals", "metastables"):
         for species, values in plasma.get(section, {}).items():
             add(str(species), values, f"plasma_state.{section}", per_zone=True)
@@ -74,4 +86,4 @@ def resolve_external_densities(cfg: Mapping[str, Any], zone_count: int) -> list[
         )
     for species, values in residual_species.items():
         add(str(species), values, "residuals.species_density_m3")
-    return zones
+    return zones, {name: origins[name] for name in zones[0]}

@@ -31,10 +31,14 @@ python scripts/run_argon_six_kernel_candidate.py --out .local_outputs/ar_six_ker
   fit and score masks, and the standard audit files. The audit includes the
   temperature profile, local sensitivity, and the compiled
   kernels.
-- `observation_packages/`, `measurement_set.yaml`, and `inverse_config.yaml`
-  record the inputs passed through the source packaging tool.
-- `figures/benchmark_overview.png` shows representative spectra from both
-  channels and the temperature profile.
+- `measurements/` and `inverse_config.yaml` hold the generated standard CSVs
+  and their observation bindings. The saved inverse configuration can be
+  rerun with `oescr inverse examples/benchmarks/ar_six_kernel_candidate/case_initial.yaml <out>/inverse_config.yaml`.
+
+In a repository checkout, `docs/oescr_paper/reproduce/make_benchmark_figures.py`
+draws both channels and the temperature profile from the report's standard
+benchmark results. The separate [input preparation example](../../model_ready_project/README.md)
+covers conversion of externally prepared CSVs.
 
 The benchmark uses the same model to generate and fit the spectra. The scope
 is numerical recovery of the stated temperature under the direct-excitation

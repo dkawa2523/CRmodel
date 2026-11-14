@@ -26,17 +26,27 @@ class WallLossPlugin(PluginBase):
 
 
 def cylinder_characteristic_length(radius_m: float, height_m: float) -> float:
-    V = np.pi * radius_m * radius_m * height_m
-    A = 2.0 * np.pi * radius_m * height_m + 2.0 * np.pi * radius_m * radius_m
-    return max(V / max(A, 1.0e-12), 1.0e-6)
+    if not (0.0 < radius_m < np.inf and 0.0 < height_m < np.inf):
+        raise ValueError("Wall-loss chamber_radius_m and chamber_height_m must be finite and positive.")
+    short, long = sorted((radius_m, height_m))
+    # V/A = (Rh)/(2(R+h)), evaluated without large products or sums.
+    length_m = (0.5 * short) / (1.0 + short / long)
+    if length_m == 0.0:
+        raise ValueError("Wall-loss cylinder characteristic length is below the numerical range.")
+    return length_m
 
 
 def thermal_speed_m_s(mass_amu: float | None, gas_temperature_K: float) -> float:
     if mass_amu is None:
         raise ValueError("Wall-loss thermal speed requires state mass_amu; no fallback speed is assumed.")
-    m = mass_amu * const.atomic_mass
-    T = max(gas_temperature_K, 1.0)
-    return float(np.sqrt(8.0 * const.k * T / (np.pi * m)))
+    if not (0.0 < mass_amu < np.inf and 0.0 < gas_temperature_K < np.inf):
+        raise ValueError("Wall-loss mass_amu and gas_temperature_K must be finite and positive.")
+    speed_m_s = np.sqrt(8.0 * const.k / (np.pi * const.atomic_mass)) * (
+        np.sqrt(gas_temperature_K) / np.sqrt(mass_amu)
+    )
+    if not 0.0 < speed_m_s < np.inf:
+        raise ValueError("Wall-loss thermal speed is outside the numerical range.")
+    return float(speed_m_s)
 
 
 def resolve_gamma(wall_cfg: Mapping[str, Any], state_id: str, species: str) -> float:
@@ -94,17 +104,31 @@ class _GammaThermalWallLossPlugin(WallLossPlugin):
         mass_amu: float | None,
     ) -> float:
         gamma = resolve_gamma(wall_cfg, state_id, species)
-        if gamma <= 0.0:
+        if not 0.0 <= gamma <= 1.0:
+            raise ValueError(f"Wall-loss gamma for '{state_id}' must be finite and between zero and one.")
+        if gamma == 0.0:
             return 0.0
-        L = float(wall_cfg.get("characteristic_length_m", 0.0))
-        if L <= 0.0:
-            L = cylinder_characteristic_length(
-                float(geometry_cfg.get("chamber_radius_m", 0.15)),
-                float(geometry_cfg.get("chamber_height_m", 0.08)),
-            )
+        if "characteristic_length_m" in wall_cfg:
+            length_m = float(wall_cfg["characteristic_length_m"])
+            if not 0.0 < length_m < np.inf:
+                raise ValueError("Wall-loss characteristic_length_m must be finite and positive.")
+        else:
+            radius_m = geometry_cfg.get("chamber_radius_m")
+            height_m = geometry_cfg.get("chamber_height_m")
+            if radius_m is None or height_m is None:
+                raise ValueError(
+                    "Active gamma_thermal wall loss requires wall.characteristic_length_m "
+                    "or both geometry.chamber_radius_m and geometry.chamber_height_m."
+                )
+            length_m = cylinder_characteristic_length(float(radius_m), float(height_m))
+        if mass_amu is None:
+            raise ValueError(f"Wall loss for '{state_id}' requires state mass_amu.")
         vth = thermal_speed_m_s(mass_amu, gas_temperature_K)
         flux_factor = float(wall_cfg.get("thermal_flux_factor", 1.0))
-        return gamma * flux_factor * vth / L
+        rate_s_1 = gamma * flux_factor * vth / length_m
+        if not 0.0 < rate_s_1 < np.inf:
+            raise ValueError(f"Wall loss for '{state_id}' is outside the numerical range.")
+        return rate_s_1
 
 
 WALL_LOSS_PLUGINS.register(_NoWallLossPlugin())

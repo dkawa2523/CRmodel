@@ -14,6 +14,7 @@ from oescr.inverse.objectives import (
     residual_vector,
     select_windows_for_instrument,
 )
+from oescr.inverse.optimize import InverseSolver
 from oescr.inverse.window_policy import (
     fit_pixel_mask,
     fit_windows,
@@ -22,6 +23,43 @@ from oescr.inverse.window_policy import (
 )
 from oescr.io.schema import validate_document
 from oescr.io.yaml_loader import load_yaml, save_yaml
+
+
+def test_case_comparison_rejects_a_changed_linked_transition(tmp_path: Path) -> None:
+    root = Path(__file__).resolve().parents[1]
+    case = load_yaml(root / "examples/benchmarks/ar_six_kernel_candidate/case_truth.yaml")
+    wavelengths = np.arange(666.0, 670.0, 0.2)
+    measurement = tmp_path / "measurement.csv"
+    values = np.linspace(1.0, 2.0, len(wavelengths))
+    np.savetxt(
+        measurement, np.column_stack((wavelengths, values)),
+        delimiter=",", header="wavelength_nm,intensity", comments="",
+    )
+    inverse = {
+        "measurements": [{"instrument_id": "vis_650_850", "file": str(measurement)}],
+        "parameters": [{"name": "Te", "path": "eedf.zones[0].te_eV", "bounds": [2.0, 6.0]}],
+        "window_selection": {
+            "mode": "window_union",
+            "registry": str(root / "examples/benchmarks/ar_six_kernel_candidate/windows.yaml"),
+            "names": ["Ar_2p1_667"],
+        },
+    }
+    solver = InverseSolver(case, inverse)
+    candidate = solver.case_cfg
+    transition = next(line for line in candidate["transitions"] if line["id"] == "Ar_2p1_667")
+    transition["A_s-1"] *= 0.9
+    solver.evaluate_case(candidate)
+    transition["wavelength_nm"] += 0.1
+    solver.evaluate_case(candidate)
+    transition["lower"] = "another_terminal"
+    with pytest.raises(ValueError, match="changes the prepared emission binding.*Ar_2p1_667"):
+        solver.evaluate_case(candidate)
+    index = candidate["transitions"].index(transition)
+    inverse["parameters"] = [
+        {"name": "line_wavelength", "path": f"transitions[{index}].wavelength_nm", "bounds": [665.0, 668.0]},
+    ]
+    with pytest.raises(ValueError, match="bounds for transition 'Ar_2p1_667' must stay within window"):
+        InverseSolver(case, inverse)
 
 
 class _PolicyModel:

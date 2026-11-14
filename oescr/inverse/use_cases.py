@@ -29,10 +29,10 @@ def _relative_shape_assessment(
     warnings: list[str] = []
     if fits_electron_density and auto_gain:
         warnings.append(
-            "Electron-density absolute scale is confounded with source density and fitted gain; "
-            "interpret only constrained relative-profile information."
+            "Relative OES can confound electron-density scale with source density and fitted gain. "
+            "Use the reported measurement support for the combined observations."
         )
-    return warnings, ["Only relative spectral or spatial information is interpreted."]
+    return warnings, ["The OES comparison uses relative spectral or spatial information."]
 
 
 def assess_inference_use_case(

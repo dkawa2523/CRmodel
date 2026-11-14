@@ -8,7 +8,7 @@ sections produce a new compiled case.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -21,12 +21,12 @@ from ..data.cross_section_db import CrossSectionLibrary
 from ..data.emission_kernels import compile_emission_kernel_inventory
 from ..instrument.spec import InstrumentSpec
 from ..io.normalize import normalize_composed_case_config
+from ..io.pathmap import path_tokens
 from ..io.schema import validate_document
 from ..io.species_packs import compose_species_packs
-from ..io.validators import validate_case_and_compile_reactions
+from ..io.validators import prepare_case_physics
 from ..io.yaml_loader import load_yaml, resolve_path
 from ..physics.bands import (
-    BAND_EMISSION_PLUGINS,
     PHYSICAL_EMISSION_BASIS,
     BandEmissionPlugin,
     compile_band_profiles,
@@ -41,7 +41,8 @@ from .observe import ObservationPlan
 # These sections contain values evaluated for every zone or are reporting-only.
 # All other public case sections are structural and trigger recompilation when
 # changed. Keeping this list short makes the safe behavior the default.
-_RUNTIME_SECTIONS = {"plasma_state", "eedf", "residuals", "diagnostics", "metadata"}
+_RUNTIME_SECTIONS = {"plasma_state", "eedf", "residuals"}
+_REPORTING_SECTIONS = {"diagnostics", "metadata", "__path__"}
 
 
 def _static_case_view(cfg: Dict[str, Any]) -> Dict[str, Any]:
@@ -50,7 +51,7 @@ def _static_case_view(cfg: Dict[str, Any]) -> Dict[str, Any]:
     return {
         key: value
         for key, value in cfg.items()
-        if key not in _RUNTIME_SECTIONS and key != "__path__"
+        if key not in _RUNTIME_SECTIONS and key not in _REPORTING_SECTIONS
     }
 
 
@@ -197,6 +198,7 @@ class CompiledCase:
     atomic_line_bases: Mapping[str, np.ndarray]
     band_profiles: Mapping[str, np.ndarray]
     _band_emitters: Mapping[str, BandEmissionPlugin]
+    requires_electron_density: bool
     emission_component_bases: Mapping[str, str]
     _species_pack_provenance: List[Dict[str, Any]]
     _emission_kernel_inventory: Dict[str, Any]
@@ -232,6 +234,14 @@ class CompiledCase:
             and tabulated_eedf_grids(runtime_cfg) == self._tabulated_eedf_grids
         )
 
+    def supports_runtime_parameter_paths(self, paths: Iterable[str]) -> bool:
+        """Check whether numeric fit paths can use this compiled case repeatedly."""
+        return all(
+            tokens[0] in _RUNTIME_SECTIONS
+            and not (tokens[0] == "eedf" and self._tabulated_eedf_grids is not None)
+            for tokens in map(path_tokens, paths)
+        )
+
     def same_emission_inputs(self, other: CompiledCase) -> bool:
         return all(
             self._static_view.get(section) == other._static_view.get(section)
@@ -245,7 +255,7 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
     composed, species_pack_provenance = compose_species_packs(cfg)
     canonical = normalize_composed_case_config(composed)
     registry = StateRegistry(canonical)
-    reaction_processes = validate_case_and_compile_reactions(canonical)
+    reaction_processes, band_emitters, requires_electron_density = prepare_case_physics(canonical)
     emission_kernel_inventory = compile_emission_kernel_inventory(canonical)
 
     energy_eV = build_energy_grid(canonical)
@@ -278,10 +288,6 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
         )
     instruments = _load_instruments(canonical)
     instrument_cfgs = [instrument.cfg for instrument in instruments]
-    band_emitters = {
-        str(band["id"]): BAND_EMISSION_PLUGINS.get(str(band["kind"]))
-        for band in canonical.get("bands", [])
-    }
     component_bases = {
         "atomic_lines": PHYSICAL_EMISSION_BASIS,
         **{band_id: plugin.output_basis for band_id, plugin in band_emitters.items()},
@@ -311,6 +317,7 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
         atomic_line_bases=MappingProxyType(atomic_line_bases),
         band_profiles=MappingProxyType(band_profiles),
         _band_emitters=band_emitters,
+        requires_electron_density=requires_electron_density,
         emission_component_bases=MappingProxyType(component_bases),
         _species_pack_provenance=species_pack_provenance,
         _emission_kernel_inventory=emission_kernel_inventory,

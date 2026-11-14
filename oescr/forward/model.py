@@ -1,6 +1,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List
@@ -18,6 +19,8 @@ from ..physics.eedf import EEDFDiagnostics, build_eedf_for_zone, eedf_model_kind
 from .compiled import CompiledCase, compile_case
 from .emissivity import AtomicLineDetails, atomic_line_spectrum_zone
 
+Spectra = Dict[str, Dict[str, Dict[str, Any]]]
+
 
 @dataclass
 class ZoneDiagnostics:
@@ -31,7 +34,7 @@ class ZoneDiagnostics:
 
 @dataclass
 class ForwardResult:
-    spectra: Dict[str, Dict[str, Dict[str, Any]]]
+    spectra: Spectra
     zone_populations: List[Dict[str, float]]
     fine_wavelength_nm: np.ndarray
     zone_emissivity: np.ndarray
@@ -48,6 +51,27 @@ class ForwardResult:
 
 
 @dataclass
+class ZoneState:
+    electron_energy_eV: np.ndarray
+    electron_pdf_eV_1: np.ndarray
+    external_densities_m3: Dict[str, float]
+    populations_m3: Dict[str, float]
+    density_origins: Dict[str, str]
+    mean_electron_energy_eV: float
+
+    @property
+    def effective_electron_temperature_eV(self) -> float:
+        return (2.0 / 3.0) * self.mean_electron_energy_eV
+
+
+@dataclass
+class StatePrediction:
+    spectra: Spectra
+    zones: List[ZoneState]
+    forward_result: ForwardResult | None
+
+
+@dataclass
 class _ZoneEmission:
     total: np.ndarray
     atomic: np.ndarray
@@ -56,6 +80,7 @@ class _ZoneEmission:
     atomic_line_details: List[AtomicLineDetails]
     populations_m3: Dict[str, float]
     diagnostics: ZoneDiagnostics | None
+    state: ZoneState | None
 
 
 class RuntimeSpectrumModel:
@@ -69,7 +94,7 @@ class RuntimeSpectrumModel:
     def __init__(self, model: "OESCRModel") -> None:
         self._model = model
 
-    def predict_spectra(self, runtime_cfg: Dict[str, Any]) -> Dict[str, Any]:
+    def predict_spectra(self, runtime_cfg: Dict[str, Any]) -> Spectra:
         if not self._model.compiled.is_compatible(runtime_cfg):
             raise ValueError(
                 "RuntimeSpectrumModel accepts runtime-state changes only; "
@@ -124,6 +149,9 @@ class OESCRModel:
 
         return RuntimeSpectrumModel(self)
 
+    def supports_runtime_parameter_paths(self, paths: Iterable[str]) -> bool:
+        return self.compiled.supports_runtime_parameter_paths(paths)
+
     def _execution_plan(self, cfg: Dict[str, Any] | None) -> tuple[Dict[str, Any], CompiledCase]:
         runtime_cfg = self.cfg if cfg is None else cfg
         if self.compiled.is_compatible(runtime_cfg):
@@ -144,8 +172,10 @@ class OESCRModel:
         compiled: CompiledCase,
         zone_index: int,
         external: Dict[str, float],
+        density_origins: Dict[str, str],
         *,
         collect_diagnostics: bool,
+        collect_state: bool,
     ) -> _ZoneEmission:
         """Evaluate one zone, optionally collecting scientific-audit records."""
 
@@ -191,14 +221,27 @@ class OESCRModel:
             else np.zeros_like(fine_wl)
         )
         diagnostics = None
+        state = None
+        eedf = summarize_eedf(energy_eV, eedf_pdf) if collect_diagnostics or collect_state else None
         if cr is not None:
+            assert eedf is not None
             diagnostics = ZoneDiagnostics(
-                eedf=summarize_eedf(energy_eV, eedf_pdf),
+                eedf=eedf,
                 cr=cr.diagnostics,
                 processes=cr.process_diagnostics,
                 state_balances=cr.state_balances,
                 bands=[result.diagnostics for result in band_results.values()],
                 external_densities_m3=external,
+            )
+        if collect_state:
+            assert eedf is not None
+            state = ZoneState(
+                electron_energy_eV=energy_eV.copy(),
+                electron_pdf_eV_1=eedf_pdf.copy(),
+                external_densities_m3=external.copy(),
+                populations_m3=populations.copy(),
+                density_origins=density_origins.copy(),
+                mean_electron_energy_eV=eedf.mean_energy_eV,
             )
         return _ZoneEmission(
             total=atomic["spectrum"] + bands,
@@ -208,12 +251,30 @@ class OESCRModel:
             atomic_line_details=atomic["lines"],
             populations_m3=populations,
             diagnostics=diagnostics,
+            state=state,
         )
+
+    def _zone_emissions(
+        self,
+        cfg: Dict[str, Any],
+        compiled: CompiledCase,
+        *,
+        collect_diagnostics: bool = False,
+        collect_state: bool = False,
+    ) -> Iterator[_ZoneEmission]:
+        densities, density_origins = prepare_case_runtime_densities(
+            cfg, requires_electron_density=compiled.requires_electron_density,
+        )
+        for zone_index, external in enumerate(densities):
+            yield self._calculate_zone(
+                cfg, compiled, zone_index, external, density_origins,
+                collect_diagnostics=collect_diagnostics, collect_state=collect_state,
+            )
 
     def predict_spectra(
         self,
         cfg_override: Dict[str, Any] | None = None,
-    ) -> Dict[str, Dict[str, Dict[str, Any]]]:
+    ) -> Spectra:
         """Predict observed spectra without constructing audit diagnostics.
 
         This is the numerical hot path for inverse residual evaluations. It
@@ -229,49 +290,49 @@ class OESCRModel:
         self,
         cfg: Dict[str, Any],
         compiled: CompiledCase,
-    ) -> Dict[str, Dict[str, Dict[str, Any]]]:
-        densities = prepare_case_runtime_densities(cfg)
-        zone_emissivity = np.asarray(
-            [
-                self._calculate_zone(
-                    cfg,
-                    compiled,
-                    zone_index,
-                    external,
-                    collect_diagnostics=False,
-                ).total
-                for zone_index, external in enumerate(densities)
-            ]
-        )
+    ) -> Spectra:
+        zone_emissivity = np.asarray([zone.total for zone in self._zone_emissions(cfg, compiled)])
         return compiled.observation_plan.observe(zone_emissivity)
+
+    def predict_state(
+        self, cfg_override: Dict[str, Any] | None = None, *, audit: bool = False,
+    ) -> StatePrediction:
+        """Return the spectra and the zone states that produced them in one evaluation."""
+        cfg, compiled = self._execution_plan(cfg_override)
+        zones = list(self._zone_emissions(cfg, compiled, collect_diagnostics=audit, collect_state=True))
+        zone_emissivity = np.asarray([zone.total for zone in zones])
+        spectra = compiled.observation_plan.observe(zone_emissivity)
+        forward_result = self._forward_result(cfg, compiled, zones, zone_emissivity, spectra) if audit else None
+        return StatePrediction(
+            spectra=spectra,
+            zones=[zone.state for zone in zones if zone.state is not None],
+            forward_result=forward_result,
+        )
 
     def predict(self, cfg_override: Dict[str, Any] | None = None) -> ForwardResult:
         cfg, compiled = self._execution_plan(cfg_override)
-        densities = prepare_case_runtime_densities(cfg)
-        fine_wl = compiled.fine_wavelength_nm
-
-        zones = [
-            self._calculate_zone(
-                cfg,
-                compiled,
-                zone_index,
-                external,
-                collect_diagnostics=True,
-            )
-            for zone_index, external in enumerate(densities)
-        ]
-        component_bases = dict(compiled.emission_component_bases)
-
+        zones = list(self._zone_emissions(cfg, compiled, collect_diagnostics=True))
         zone_spectra_arr = np.asarray([zone.total for zone in zones])
+        spectra = compiled.observation_plan.observe(zone_spectra_arr)
+        return self._forward_result(cfg, compiled, zones, zone_spectra_arr, spectra)
+
+    @staticmethod
+    def _forward_result(
+        cfg: Dict[str, Any],
+        compiled: CompiledCase,
+        zones: List[_ZoneEmission],
+        zone_spectra_arr: np.ndarray,
+        spectra: Spectra,
+    ) -> ForwardResult:
+        component_bases = dict(compiled.emission_component_bases)
         zone_atomic_arr = np.asarray([zone.atomic for zone in zones])
         zone_band_arr = np.asarray([zone.bands for zone in zones])
-        spectra = compiled.observation_plan.observe(zone_spectra_arr)
         unique_bases = set(component_bases.values())
         emission_basis = next(iter(unique_bases)) if len(unique_bases) == 1 else "mixed; inspect emission_component_bases"
         return ForwardResult(
             spectra=spectra,
             zone_populations=[zone.populations_m3 for zone in zones],
-            fine_wavelength_nm=fine_wl.copy(),
+            fine_wavelength_nm=compiled.fine_wavelength_nm.copy(),
             zone_emissivity=zone_spectra_arr,
             state_registry=compiled.state_registry,
             zone_atomic_emissivity=zone_atomic_arr,

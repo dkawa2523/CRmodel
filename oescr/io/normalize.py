@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from hashlib import sha256
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Mapping
+from typing import Any, Dict, List, Mapping
 
 from .pathmap import get_path
 from .schema import validate_document
@@ -79,13 +79,6 @@ def normalize_case_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
 # ---- inverse normalization helpers -----------------------------------------------------------
 
 
-def _iter_indices(indices_cfg: Any, arr: Iterable[Any]) -> List[int]:
-    arr_list = list(arr)
-    if indices_cfg is None or isinstance(indices_cfg, str) and indices_cfg == "all":
-        return list(range(len(arr_list)))
-    return [int(i) for i in indices_cfg]
-
-
 def expand_parameter_groups(case_cfg: Dict[str, Any], inv_cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
     explicit = list(inv_cfg.get("parameters", []))
     groups = inv_cfg.get("parameter_groups", [])
@@ -95,13 +88,21 @@ def expand_parameter_groups(case_cfg: Dict[str, Any], inv_cfg: Dict[str, Any]) -
     out = list(explicit)
     for group in groups:
         path = str(group["path"])
-        arr = get_path(case_cfg, path)
-        indices = _iter_indices(group.get("indices", "all"), arr)
+        try:
+            values = get_path(case_cfg, path)
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise ValueError(f"Parameter group cannot resolve array path '{path}'.") from exc
+        if not isinstance(values, (list, tuple)):
+            raise ValueError(f"Parameter group path '{path}' must reference an array.")
+        selection = group.get("indices", "all")
+        indices = range(len(values)) if selection == "all" or selection is None else [int(index) for index in selection]
         name_prefix = str(group.get("name_prefix", path.split(".")[-1]))
         scale = str(group.get("scale", "linear"))
         role = str(group.get("role", "target"))
         bounds = [float(group["bounds"][0]), float(group["bounds"][1])]
         for idx in indices:
+            if not 0 <= idx < len(values):
+                raise ValueError(f"Parameter group path '{path}' has no element at index {idx}.")
             out.append(
                 {
                     "name": f"{name_prefix}{idx}",
@@ -369,6 +370,15 @@ def normalize_inverse_config(case_cfg: Dict[str, Any], inv_cfg: Dict[str, Any]) 
     objective = out["fit"]["objective"]
     objective.update(resolve_inverse_nuisance_flags(mode, objective))
     out["measurements"] = normalize_measurement_bindings(out)
+    density_observations = out.get("electron_density_observations", [])
+    for observation in density_observations:
+        for field in ("id", "condition_id", "state_group_id", "source"):
+            if field in observation:
+                observation[field] = observation[field].strip()
+                if not observation[field]:
+                    raise ValueError(f"Electron density observation requires a nonempty '{field}'.")
+    if density_observations:
+        _validate_single_inverse_state([*out["measurements"], *density_observations])
     out["parameters"] = expand_parameter_groups(case_cfg, out)
     # Groups are input shorthand. A canonical document must be safe to
     # normalize again without expanding its already materialized parameters.

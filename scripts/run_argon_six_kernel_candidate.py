@@ -20,16 +20,11 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from scripts.package_model_ready_oes import package_model_ready_observations
-
-from oescr.analysis.recovery_bundle import (
-    TemperatureRecoveryFigureSpec,
-    write_single_temperature_recovery_bundle,
-)
-from oescr.data.provenance import file_sha256
 from oescr.forward.model import OESCRModel
 from oescr.inverse.optimize import InverseSolver
 from oescr.inverse.reporting import write_fit_result
+from oescr.inverse.spectral_fit import SpectralFit
+from oescr.inverse.window_metrics import window_mask
 from oescr.io.yaml_loader import load_yaml, save_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +35,6 @@ REPEAT_COUNT = 3
 
 
 def _deterministic_repeat(
-    wavelength_nm: np.ndarray,
     intensity: np.ndarray,
     repeat_index: int,
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -48,130 +42,40 @@ def _deterministic_repeat(
 
     peak = max(float(np.max(np.abs(intensity))), 1.0e-30)
     sigma = 0.007 * np.maximum(np.abs(intensity), 0.015 * peak)
-    sample = np.arange(len(wavelength_nm), dtype=float)
+    sample = np.arange(intensity.size, dtype=float)
     standardized_perturbation = 0.55 * np.sin(2.0 * np.pi * (sample + 7.0 * repeat_index) / 37.0) + 0.30 * np.cos(
         2.0 * np.pi * (sample + 11.0 * repeat_index) / 83.0
     )
     return intensity + sigma * standardized_perturbation, sigma
 
 
-def _write_calibrated_source_fixture(
-    path: Path,
-    wavelength_nm: np.ndarray,
-    intensity: np.ndarray,
-    sigma: np.ndarray,
-) -> None:
-    """Write the external-CSV side of the adapter contract fixture."""
-
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", newline="", encoding="utf-8") as stream:
-        writer = csv.writer(stream)
-        writer.writerow(["Wavelength (nm)", "Relative signal", "Standard uncertainty", "Quality flag"])
-        writer.writerows(
-            zip(
-                wavelength_nm,
-                intensity,
-                sigma,
-                np.full(len(wavelength_nm), "GOOD", dtype=object),
-                strict=True,
-            )
-        )
-
-
-def _write_package_manifest(
-    package_dir: Path,
-    *,
-    source_path: Path,
-    calibration_path: Path,
-    instrument_id: str,
-    repeat_index: int,
-) -> Path:
-    measurement_id = f"{instrument_id}_rep_{repeat_index}"
-    manifest = {
-        "format": "oescr_model_ready_package/v1",
-        "source": {
-            "file": source_path.name,
-            "sha256": file_sha256(source_path),
-            "stage": "calibrated",
-        },
-        "calibration_artifact": {
-            "id": "ar-six-kernel-response-v1",
-            "file": str(calibration_path.resolve()),
-            "sha256": file_sha256(calibration_path),
-        },
-        "spectral_axis": {
-            "unit": "nm",
-            "wavelength_medium": "air",
-            "sampling": "bin_average",
-        },
-        "observation": {
-            "instrument_id": instrument_id,
-            "id": measurement_id,
-            "prediction_key": "chord_0",
-            "condition_id": "ar_candidate_condition_001",
-            "state_group_id": "ar_candidate_shared_state_001",
-            "view_id": "view_0",
-            "replicate_id": f"rep_{repeat_index}",
-            "output_basis": "relative_instrument_signal",
-            "output_unit": "arb",
-            "calibration_reference": "Generated Ar six-kernel response fixture v1",
-            "calibration_group_id": f"{instrument_id}_synthetic_response",
-        },
-        "columns": {
-            "wavelength_nm": "Wavelength (nm)",
-            "intensity": "Relative signal",
-            "sigma": "Standard uncertainty",
-            "pixel_status": "Quality flag",
-        },
-        "status_map": {"GOOD": "valid"},
-        "outputs": {
-            "spectrum_file": "generated/spectrum.csv",
-            "measurement_file": "generated/measurement.yaml",
-            "provenance_file": "generated/provenance.yaml",
-        },
-    }
-    manifest_path = package_dir / "package_manifest.yaml"
-    save_yaml(manifest, manifest_path)
-    return manifest_path
-
-
-def _package_measurements(output_dir: Path, truth_spectra: dict[str, dict[str, dict[str, Any]]]) -> dict[str, Any]:
-    calibration_path = BENCHMARK_DIR / "synthetic_response_artifact.yaml"
-    package_root = output_dir / "observation_packages"
-    manifests: list[Path] = []
+def _write_measurements(
+    output_dir: Path,
+    truth_spectra: dict[str, dict[str, dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    directory = output_dir / "measurements"
+    directory.mkdir(exist_ok=True)
+    measurements = []
 
     for instrument_id, chord_map in truth_spectra.items():
-        truth_spectrum = chord_map["chord_0"]
-        wavelength_nm = np.asarray(truth_spectrum["wavelength_nm"], dtype=float)
-        truth_intensity = np.asarray(truth_spectrum["intensity"], dtype=float)
+        spectrum = chord_map["chord_0"]
         for repeat_index in range(REPEAT_COUNT):
-            measurement_id = f"{instrument_id}_rep_{repeat_index}"
-            measured, sigma = _deterministic_repeat(
-                wavelength_nm,
-                truth_intensity,
-                repeat_index,
-            )
-            package_dir = package_root / measurement_id
-            source_path = package_dir / "calibrated_source.csv"
-            _write_calibrated_source_fixture(
-                source_path,
-                wavelength_nm,
-                measured,
-                sigma,
-            )
-            manifests.append(
-                _write_package_manifest(
-                    package_dir,
-                    source_path=source_path,
-                    calibration_path=calibration_path,
-                    instrument_id=instrument_id,
-                    repeat_index=repeat_index,
-                )
-            )
-    return package_model_ready_observations(
-        manifests,
-        output_dir / "measurement_set.yaml",
-    )
+            observation_id = f"{instrument_id}_rep_{repeat_index}"
+            measured, sigma = _deterministic_repeat(spectrum["intensity"], repeat_index)
+            path = directory / f"{observation_id}.csv"
+            with path.open("w", newline="", encoding="utf-8") as stream:
+                writer = csv.writer(stream, lineterminator="\n")
+                writer.writerow(["wavelength_nm", "intensity", "sigma"])
+                writer.writerows(zip(spectrum["wavelength_nm"], measured, sigma, strict=True))
+            measurements.append({
+                "instrument_id": instrument_id,
+                "id": observation_id,
+                "prediction_key": "chord_0",
+                "file": path.relative_to(output_dir).as_posix(),
+                "output_basis": spectrum["output_basis"],
+                "output_unit": spectrum["output_unit"],
+            })
+    return measurements
 
 
 def _inverse_config(output_dir: Path, measurements: list[dict[str, Any]]) -> dict[str, Any]:
@@ -212,15 +116,56 @@ def _inverse_config(output_dir: Path, measurements: list[dict[str, Any]]) -> dic
     }
 
 
+def _fit_kernel_ids(records: list[SpectralFit]) -> set[str]:
+    return {
+        str(window["kernel_id"])
+        for record in records
+        for window in record.windows
+        if window["analysis_role"] == "fit" and window["fit_selection_pixel_count"] > 0 and window.get("kernel_id")
+    }
+
+
+def _score_holdout(
+    records: list[SpectralFit],
+    fitted_kernels: set[str],
+) -> tuple[dict[str, dict[str, float | int | None]], set[str]]:
+    residuals: dict[str, list[np.ndarray]] = {"all": [], "distinct_kernel_holdout": [], "branch_holdout": []}
+    heldout_kernels = set()
+    for record in records:
+        score = record.used_for_score
+        if score is None or record.sigma is None or np.any(record.used_for_fit & score):
+            raise ValueError(f"Benchmark observation '{record.observation_id}' requires disjoint score pixels and sigma.")
+        masks = {name: np.zeros_like(score) for name in residuals if name != "all"}
+        for window in record.windows:
+            kernel = window.get("kernel_id")
+            if window["analysis_role"] != "score" or not kernel:
+                continue
+            selected = window_mask(record.wavelength_nm, window["center_nm"], window["half_width_nm"]) & score
+            if kernel in fitted_kernels:
+                masks["branch_holdout"] |= selected
+            elif np.any(selected):
+                masks["distinct_kernel_holdout"] |= selected
+                heldout_kernels.add(kernel)
+        for name, selected in {"all": score, **masks}.items():
+            if np.any(selected):
+                residuals[name].append(record.residual[selected] / record.sigma[selected])
+    metrics = {}
+    for name, blocks in residuals.items():
+        values = np.concatenate(blocks) if blocks else np.empty(0)
+        metrics[name] = {
+            "standardized_rmse": float(np.sqrt(np.mean(values**2))) if values.size else None,
+            "pixel_count": int(values.size),
+        }
+    return metrics, heldout_kernels
+
+
 def run_benchmark(output_dir: Path) -> dict[str, Any]:
     output_dir = output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
     truth_model = OESCRModel.from_yaml(BENCHMARK_DIR / "case_truth.yaml")
     truth_spectra = truth_model.predict_spectra()
-    packaged = _package_measurements(output_dir, truth_spectra)
-    measurement_set = load_yaml(packaged["measurement_file"])
-    measurements = measurement_set["measurements"]
+    measurements = _write_measurements(output_dir, truth_spectra)
     inverse_config = _inverse_config(output_dir, measurements)
     case_initial = load_yaml(BENCHMARK_DIR / "case_initial.yaml")
     solver = InverseSolver(case_initial, inverse_config)
@@ -228,23 +173,12 @@ def run_benchmark(output_dir: Path) -> dict[str, Any]:
 
     estimate_te_eV = float(fit.x_opt[0])
     relative_error = abs(estimate_te_eV - TRUTH_TE_EV) / TRUTH_TE_EV
-    bundle = write_single_temperature_recovery_bundle(
-        output_dir,
-        solver,
-        fit,
-        TemperatureRecoveryFigureSpec(
-            truth_te_eV=TRUTH_TE_EV,
-            initial_te_eV=INITIAL_TE_EV,
-            channel_order=("vis_650_850", "nir_840_1050"),
-            channel_titles=("(a) VIS channel", "(b) NIR channel"),
-            title=("Six-upper-state Ar candidate benchmark: shared Maxwellian effective temperature"),
-        ),
-    )
-    score_metrics = bundle.score_metrics
+    fitted_kernels = _fit_kernel_ids(fit.spectral_fits)
+    score_metrics, heldout_kernels = _score_holdout(fit.spectral_fits, fitted_kernels)
     score_standardized_rmse = score_metrics["all"]["standardized_rmse"]
     distinct_holdout_rmse = score_metrics["distinct_kernel_holdout"]["standardized_rmse"]
     software_recovery_pass = bool(
-        fit.success and relative_error <= 0.03
+        fit.success and fit.measurement_defined and relative_error <= 0.03
         and score_standardized_rmse is not None and score_standardized_rmse <= 2.0
         and distinct_holdout_rmse is not None and distinct_holdout_rmse <= 2.0
     )
@@ -258,10 +192,10 @@ def run_benchmark(output_dir: Path) -> dict[str, Any]:
         "score_metrics": score_metrics,
         "measurement_count": len(measurements),
         "spectral_channel_count": len(truth_spectra),
-        "fit_distinct_kernel_count": len(bundle.fit_kernel_ids),
-        "heldout_distinct_kernel_count": len(bundle.distinct_holdout_kernel_ids),
-        "fit_kernel_ids": sorted(bundle.fit_kernel_ids),
-        "heldout_distinct_kernel_ids": sorted(bundle.distinct_holdout_kernel_ids),
+        "fit_distinct_kernel_count": len(fitted_kernels),
+        "heldout_distinct_kernel_count": len(heldout_kernels),
+        "fit_kernel_ids": sorted(fitted_kernels),
+        "heldout_distinct_kernel_ids": sorted(heldout_kernels),
         "software_recovery_pass": software_recovery_pass,
     }
     save_yaml(inverse_config, output_dir / "inverse_config.yaml")

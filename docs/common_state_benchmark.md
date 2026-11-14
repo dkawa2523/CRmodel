@@ -50,6 +50,6 @@ Te、ne、保留スペクトルの誤差は6.16%、28.26%、11.72%で、いず�
 生成例のスコア評価に使う例示入力です。Cl線の定量fitには、対象条件に対応する
 励起過程、断面積、粒子密度の根拠が必要です。[Clの入力パック](../examples/data/species_packs/cl_effective_lines.yaml)
 
-広帯域のpackage-to-fit確認は
+広帯域の共有Te回復と保留カーネルの予測は
 [六kernel Ar例](../examples/benchmarks/ar_six_kernel_candidate/README.md)、
 実測との比較範囲は[検証状況](scientific_validation.md)を参照してください。

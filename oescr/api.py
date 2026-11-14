@@ -14,7 +14,7 @@ from .data.lxcat import (
     select_lxcat_process,
 )
 from .forward.compiled import CompiledCase, compile_case
-from .forward.model import OESCRModel
+from .forward.model import OESCRModel, StatePrediction, ZoneState
 from .geometry import GEOMETRY_PLUGINS, build_W_axisym_shell, get_geometry_plugin, shell_centers, shell_edges
 from .instrument.baseline import BASELINE_PLUGINS
 from .instrument.lsf import LSF_PLUGINS
@@ -65,10 +65,12 @@ __all__ = [
     "REACTION_RATE_PLUGINS",
     "REACTION_FAMILIES",
     "RateCalculator",
+    "StatePrediction",
     "StateRegistry",
     "THROUGHPUT_PLUGINS",
     "TRAPPING_PLUGINS",
     "WALL_LOSS_PLUGINS",
+    "ZoneState",
     "bi_maxwell_energy_pdf",
     "build_W_axisym_shell",
     "build_energy_grid",

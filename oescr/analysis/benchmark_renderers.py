@@ -89,6 +89,7 @@ def write_markdown_report(path: Path, summary: dict[str, Any]) -> None:
         "Generated-data self-consistency analysis. These values do not establish experimental accuracy.",
         "",
         f"Saved optimizer success is {saved['success']} and the recorded cost is {saved['cost']:.6g}.",
+        f"The saved measurement objective was defined at the fitted point: {saved['measurement_defined']}.",
         f"{prediction_note} The initial and truth reference predictions are computed by the current model.",
         "",
         "## Spectral comparison",

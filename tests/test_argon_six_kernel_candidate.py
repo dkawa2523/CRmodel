@@ -10,6 +10,7 @@ from scripts.run_argon_six_kernel_candidate import run_benchmark
 from oescr.data.cross_section_db import CrossSectionLibrary
 from oescr.data.provenance import file_sha256
 from oescr.forward.model import OESCRModel
+from oescr.inverse.optimize import InverseSolver
 from oescr.inverse.reporting import load_fit_result
 from oescr.io.species_packs import SpeciesPackError, compose_species_packs
 from oescr.io.yaml_loader import load_yaml
@@ -121,11 +122,14 @@ def test_candidate_benchmark_recovers_temperature_and_writes_auditable_bundle(
     assert summary["estimated_te_eV"] == pytest.approx(4.0, rel=0.01)
     assert summary["score_metrics"]["distinct_kernel_holdout"]["standardized_rmse"] < 1.0
 
-    assert (tmp_path / "figures" / "benchmark_overview.png").is_file()
     canonical_result = load_fit_result(tmp_path / "result.yaml", include_audit=True)
-    assert (tmp_path / canonical_result["case_opt"]).is_file()
+    case_opt = tmp_path / canonical_result["case_opt"]
+    assert case_opt.is_file()
     assert canonical_result["parameters"]["electron_temperature_eV"] == pytest.approx(summary["estimated_te_eV"])
     assert len(canonical_result["spectral_fits"]) == 6
+    solver = InverseSolver.from_yaml(CASE_PATH.with_name("case_initial.yaml"), tmp_path / "inverse_config.yaml")
+    residual, _ = solver.evaluate_case(load_yaml(case_opt))
+    assert 0.5 * (residual @ residual) == pytest.approx(canonical_result["cost"])
     for spectrum in canonical_result["spectral_fits"]:
         with (tmp_path / spectrum["file"]).open(encoding="utf-8", newline="") as stream:
             roles = {(row["used_for_fit"], row["used_for_score"]) for row in DictReader(stream)}

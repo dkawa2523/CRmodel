@@ -260,7 +260,8 @@ def run_case(case: BenchmarkCase, output_dir: Path) -> dict[str, Any]:
     targets = identifiability.get("projected_target", identifiability)
     target_full_rank = bool(targets and targets["rank_estimate"] == targets["n_parameters"])
     acceptance = _acceptance_assessment(
-        fit_success=fit.success, target_full_rank=target_full_rank, fit_errors=errors["oescr"],
+        fit_success=fit.success and fit.measurement_defined,
+        target_full_rank=target_full_rank, fit_errors=errors["oescr"],
         held_out_truth_nrmse=metrics["oescr"]["held_out_nrmse_vs_truth"],
         numerical_difference=max(refinement.values()),
     )

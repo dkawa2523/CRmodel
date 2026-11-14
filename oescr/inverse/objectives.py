@@ -9,6 +9,7 @@ import numpy as np
 
 from ..instrument.spec import detector_bin_edges_nm, instrument_wavelength_grid_nm
 from ..io.normalize import RATIO_INFERENCE_MODES, resolve_inverse_nuisance_flags
+from ..io.pathmap import path_tokens
 from ..io.schema import validate_document
 from ..io.yaml_loader import load_yaml, resolve_path
 from .gain_model import GainTangent, fit_nuisance_corrections
@@ -32,19 +33,29 @@ from .window_metrics import (
 from .window_policy import fit_pixel_mask, fit_windows, windows_for_analysis_role
 
 
-def _validate_window_kernel_bindings(
+def _window_kernel_bindings(
     case_cfg: Dict[str, Any],
     windows: List[Dict[str, Any]],
     emission_kernel_inventory: Dict[str, Any],
-) -> None:
+    parameters: List[Dict[str, Any]] | None = None,
+) -> dict[str, tuple[Any, ...]]:
+    """Validate and identify the physical source of each linked window."""
     linked_windows = [window for window in windows if "kernel_id" in window or "transition_id" in window]
     if not linked_windows:
-        return
+        return {}
 
     kernels = {str(record["id"]): record for record in emission_kernel_inventory["records"]}
     transitions = {
-        str(transition["id"]): transition for transition in case_cfg.get("transitions", []) if "id" in transition
+        str(transition["id"]): (index, transition)
+        for index, transition in enumerate(case_cfg.get("transitions", [])) if "id" in transition
     }
+    wavelength_bounds = {}
+    for parameter in parameters or []:
+        tokens = path_tokens(parameter["path"])
+        if len(tokens) == 3 and tokens[0] == "transitions" and tokens[2] == "wavelength_nm":
+            wavelength_bounds[tokens[1]] = parameter["bounds"]
+    reactions = {str(reaction["id"]): reaction for reaction in case_cfg.get("reactions", [])}
+    bindings = {}
     for window in linked_windows:
         name = str(window.get("name", "<unnamed>"))
         kernel_id = str(window.get("kernel_id", "")).strip()
@@ -56,9 +67,9 @@ def _validate_window_kernel_bindings(
             raise ValueError(
                 f"Window '{name}' transition '{transition_id}' does not belong to emission kernel '{kernel_id}'."
             )
-        transition = transitions.get(transition_id)
-        if transition is None:
+        if transition_id not in transitions:
             raise ValueError(f"Window '{name}' references unknown transition '{transition_id}'.")
+        index, transition = transitions[transition_id]
         wavelength_nm = float(transition["wavelength_nm"])
         center_nm = float(window["center_nm"])
         half_width_nm = float(window["half_width_nm"])
@@ -68,6 +79,24 @@ def _validate_window_kernel_bindings(
                 f"{wavelength_nm:g} nm within center_nm +/- half_width_nm "
                 f"[{center_nm - half_width_nm:g}, {center_nm + half_width_nm:g}] nm."
             )
+        if bounds := wavelength_bounds.get(index):
+            if not center_nm - half_width_nm <= bounds[0] <= bounds[1] <= center_nm + half_width_nm:
+                raise ValueError(
+                    f"Fitted wavelength bounds for transition '{transition_id}' must stay within window '{name}'."
+                )
+        process_links = []
+        for process_id in sorted(kernel["process_ids"]):
+            process = reactions[process_id]
+            process_links.append((
+                process_id, process.get("kind"), process.get("source_state"), process.get("target_state"),
+                tuple(sorted(process.get("colliders", []))),
+            ))
+        bindings[name] = (
+            kernel_id, kernel["upper_state"], kernel["pathway"], tuple(process_links),
+            transition_id, transition["upper"], transition["lower"],
+            bool(transition.get("lower_is_terminal", False)),
+        )
+    return bindings
 
 
 def _validate_held_out_window_separation(windows: List[Dict[str, Any]]) -> None:
@@ -92,14 +121,8 @@ def _validate_held_out_window_separation(windows: List[Dict[str, Any]]) -> None:
                 )
 
 
-def load_windows(
-    case_cfg: Dict[str, Any],
-    inverse_cfg: Dict[str, Any],
-    *,
-    emission_kernel_inventory: Dict[str, Any],
-) -> List[Dict[str, Any]]:
-    """Read the registry and check the selected windows against the compiled case."""
-
+def _read_windows(inverse_cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Read and select unique records from the requested registry."""
     selection = inverse_cfg.get("window_selection", {})
     registry = selection.get("registry")
     include_names = set(selection.get("names", []))
@@ -123,7 +146,18 @@ def load_windows(
         raise ValueError(f"window_selection.names references unknown windows: {', '.join(sorted(missing_names))}.")
     if include_names:
         windows = [window for window in windows if window["name"] in include_names]
-    _validate_window_kernel_bindings(case_cfg, windows, emission_kernel_inventory)
+    return windows
+
+
+def load_windows(
+    case_cfg: Dict[str, Any],
+    inverse_cfg: Dict[str, Any],
+    *,
+    emission_kernel_inventory: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """Read the registry and check the selected windows against the compiled case."""
+    windows = _read_windows(inverse_cfg)
+    _window_kernel_bindings(case_cfg, windows, emission_kernel_inventory)
     return windows
 
 

@@ -10,6 +10,7 @@ from scipy import constants as const
 from ..data.band_db import load_profile_csv
 from ..io.yaml_loader import resolve_path
 from ..plugins import PluginBase, PluginRegistry
+from .cr_processes import require_external_density
 from .rates import RateCalculator, reaction_rate_coefficient
 
 BAND_PROFILE_PLUGINS: PluginRegistry["BandProfilePlugin"] = PluginRegistry("band_profile")
@@ -31,6 +32,7 @@ class BandProfilePlugin(PluginBase):
 
 class BandEmissionPlugin(PluginBase):
     output_basis = "unspecified"
+    requires_electron_density = False
 
     @abstractmethod
     def emissivity(
@@ -133,6 +135,7 @@ class _EffectiveExcitationBand(BandEmissionPlugin):
     kind = "effective_excitation_band"
     description = "Band emissivity proportional to ne * n_source * k_exc(EEDF)."
     output_basis = "effective_event_rate_density_m-3_s-1_nm-1"
+    requires_electron_density = True
     config_schema = {
         "type": "object",
         "required": ["kind", "source_density_key"],
@@ -180,7 +183,7 @@ class _EffectiveExcitationBand(BandEmissionPlugin):
         profile: np.ndarray,
     ) -> np.ndarray:
         _ = wavelength_nm
-        ne = float(external_densities.get("e", 0.0))
+        ne = require_external_density(external_densities, "e", str(band["id"]))
         nsrc = float(external_densities.get(str(band["source_density_key"]), 0.0))
         k = reaction_rate_coefficient(rate_calc, band, eedf_pdf, case_cfg=cfg)
         amplitude = float(band.get("amplitude_scale", 1.0)) * ne * nsrc * k
@@ -247,6 +250,7 @@ class _ElectronImpactPhotonBand(BandEmissionPlugin):
         "Physical electron-impact band in spectral radiant-power units using an explicit photon yield."
     )
     output_basis = PHYSICAL_EMISSION_BASIS
+    requires_electron_density = True
     config_schema = {
         "type": "object",
         "required": ["kind", "source_density_key", "photon_yield"],
@@ -297,7 +301,7 @@ class _ElectronImpactPhotonBand(BandEmissionPlugin):
         rate_calc: RateCalculator,
         profile: np.ndarray,
     ) -> np.ndarray:
-        ne = float(external_densities.get("e", 0.0))
+        ne = require_external_density(external_densities, "e", str(band["id"]))
         nsrc = float(external_densities.get(str(band["source_density_key"]), 0.0))
         k = reaction_rate_coefficient(rate_calc, band, eedf_pdf, case_cfg=cfg)
         photon_energy_J = const.h * const.c / np.maximum(wavelength_nm * 1.0e-9, 1.0e-30)

@@ -40,6 +40,9 @@ is supplied.
 Wall-loss coefficients used by the forward model are explicit under `wall.gamma`
 or `wall.gamma_default`. Put statistical constraints on fitted wall coefficients
 in inverse `priors`.
+Electron-driven reactions and bands require an explicit `ne_shells_m3`.
+Zero is a valid supplied density. Active thermal wall loss requires
+`wall.characteristic_length_m` or both chamber radius and height in `geometry`.
 
 ### Inverse YAML
 
@@ -52,6 +55,7 @@ Supports:
 - optional `window_selection`; omission means `full_spectrum`, while
   `window_union` requires an inverse-owned registry
 - `measurements`, each with exactly one of `file`, `files`, or `files_glob`
+- optional `electron_density_observations` for independent, processed measurements of the same plasma state
 - `parameters`
 - `parameter_groups`
 - `priors`
@@ -99,6 +103,30 @@ separate entries for separate calibration sessions. Pointwise `sigma` or a
 measurement covariance remains required when the instrument declares nonzero
 absolute-calibration uncertainty.
 
+Each `electron_density_observations` entry supplies `id`, `value`, `sigma`
+and one of the following.
+
+- `zone` selects a zero-based zone. The value and standard uncertainty are in m⁻³.
+- `path_lengths_m` gives the length through each zone in case order. The
+  predicted line integral is the sum of those lengths times the zone densities.
+  The measured value and standard uncertainty are in m⁻².
+
+Supply an explicit `plasma_state.ne_shells_m3` and keep geometry fixed during
+the fit. Use `condition_id`, `state_group_id` and `source` to record the
+measurement's scope and origin. The fit uses these independent standardized
+residuals alongside OES when the projection depends on a fitted density.
+`result.yaml` reports the observed and predicted densities and their uncertainties.
+It marks comparisons against fixed conditions with `used_for_fit: false`. A
+measured line integral constrains a weighted sum of densities.
+
+```yaml
+electron_density_observations:
+  - id: density_chord
+    path_lengths_m: [0.06, 0.14]
+    value: 5.0e15
+    sigma: 2.0e14
+```
+
 ### Project YAML
 
 Single-file orchestration wrapper.
@@ -111,6 +139,11 @@ Fields:
 - `inverse` optional for forward-only projects; either an inline mapping or a
   reusable external YAML path
 - `outputs.default_dir`
+
+`oescr validate project.yaml` and `oescr run project.yaml` select the same
+default task. Either command accepts `--task forward` or `--task inverse`.
+Validation prepares the selected task and verifies its inputs. Candidate
+evaluation during execution checks numerical solvability and predicted ratios.
 
 ## Measurement CSV
 
@@ -139,9 +172,9 @@ Blank intensity is accepted only for `missing` or
 `invalid` rows. When covariance is supplied, it remains full-grid in the record,
 and the inverse prepares the factor for the selected submatrix.
 
-Intensities are detector-bin averages. Explicit CSV headers must declare
-`wavelength_medium: air` and `spectral_sampling: bin_average` when those fields
-are provided. Valid measurement wavelengths must match the instrument's channel
+Intensities are detector-bin averages. When the CSV declares axis metadata,
+the accepted values are `spectral_axis_unit: nm`, `wavelength_medium: air`, and
+`spectral_sampling: bin_average`. Valid measurement wavelengths must match the instrument's channel
 centers within `1e-8 nm` to allow CSV rounding. Crops and subsets select those
 same channels. Unmatched QC-excluded rows remain excluded and have a `NaN`
 predicted value.
@@ -211,6 +244,12 @@ with the [model-ready project example](../examples/model_ready_project/README.md
 
 `forward_result.yaml` lists one CSV per instrument and chord in `spectra`.
 Each entry gives the channel and prediction key, basis, unit and relative path.
+The CLI also writes `plasma_state` in both result manifests. It records the
+final zone electron density, EEDF family and mean energy, particle density
+origins and solved level populations. The EEDF's effective temperature is
+two thirds of its mean energy in eV. Where applicable the configured Maxwellian
+temperature or energy scale appears separately. `plasma_state.eedf_file` links
+the energy grid and normalized distribution actually used in each zone.
 With `--audit`, the manifest also links `diagnostics.yaml`, which contains:
 
 - per-zone EEDF and CR diagnostics
@@ -225,7 +264,9 @@ balance keys to `processes[].balance_key`. The process list includes reactions.
 
 ## Inverse outputs
 
-- `result.yaml` stores solver status and cost, fitted candidate values by name,
+- `result.yaml` stores optimizer convergence as `success` and whether the
+  final measurement objective is defined as `measurement_defined`. Both must
+  hold for successful completion. It also records cost, fitted candidate values by name,
   and `assessment.targets` for measurement support. `case_opt` names the optimized
   case and `spectral_fits[].file` names each observation CSV, relative to this file.
   The spectrum entries also record the CSV hash used when scoring saved results.
