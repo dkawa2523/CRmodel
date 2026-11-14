@@ -64,7 +64,7 @@ model unambiguous and avoids order-dependent configuration behavior.
 For the composed Ar/O example, run:
 
 ```text
-oescr forward examples/case_truth_cf4_o2_ar.yaml --out multigas_output --audit
+oescr forward examples/case_truth_cf4_o2_ar.yaml --out .local_outputs/multigas --audit
 pytest tests/test_model_contracts.py -q
 ```
 

@@ -10,7 +10,7 @@ New states, transitions and cross sections normally need only data and YAML.
 | EEDF equation | Subclass `EEDFPlugin`, provide zone-local schema and `build_pdf`, register in `EEDF_PLUGINS`; select with `eedf.kind/zones` |
 | Atomic process | Declare reactant order and coefficient units in `physics.cr_processes`; reuse its matrix/RHS contribution assembly |
 | Molecular emission/profile | Implement and register the corresponding band plugin with explicit output basis/unit |
-| Instrument response | Implement in `instrument.*`; assemble once in `InstrumentSpec.observe` |
+| Instrument response | Implement in `instrument.*`. `ObservationPlan` prepares the response through `InstrumentSpec.prepare_response` and applies it through `InstrumentResponse.observe`. |
 | Input convenience | Normalize in `io`; keep convenience syntax out of physics kernels |
 | Measurement uncertainty | Reuse `inverse.measurements` masks and whitening for both residuals and fitted corrections |
 | Reporting | Use standard forward/inverse writers; keep rendering outside numerical kernels |

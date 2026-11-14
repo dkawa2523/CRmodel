@@ -9,6 +9,7 @@
 ## 理解・改良する
 
 - モジュールの責務とデータの流れは[アーキテクチャ](architecture.md)
+- SP-DMLのCRM部分に対応する変更順と削減候補は[基盤改良計画](workflow_foundation_plan.md)
 - 物理式と近似は[物理モデル](physics_models.md)
 - 数値計算と逆解析は[数値計算](numerics_and_inverse.md)
 - 実装と確認の方針は[開発ガイド](developer_guide.md)
