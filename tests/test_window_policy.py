@@ -6,11 +6,13 @@ from typing import Any
 import numpy as np
 import pytest
 
+from oescr.data.cross_section_db import CrossSectionLibrary
 from oescr.data.emission_kernels import compile_emission_kernel_inventory
 from oescr.inverse.measurements import Measurement
 from oescr.inverse.objectives import (
     _compile_objective_plan,
-    load_windows,
+    _read_windows,
+    _window_kernel_bindings,
     residual_vector,
     select_windows_for_instrument,
 )
@@ -36,7 +38,10 @@ def test_case_comparison_rejects_a_changed_linked_transition(tmp_path: Path) -> 
         delimiter=",", header="wavelength_nm,intensity", comments="",
     )
     inverse = {
-        "measurements": [{"instrument_id": "vis_650_850", "file": str(measurement)}],
+        "measurements": [{
+            "instrument_id": "vis_650_850", "id": "observed", "prediction_key": "chord_0",
+            "file": str(measurement),
+        }],
         "parameters": [{"name": "Te", "path": "eedf.zones[0].te_eV", "bounds": [2.0, 6.0]}],
         "window_selection": {
             "mode": "window_union",
@@ -207,7 +212,9 @@ def _inverse_with_registry(registry: Path) -> dict:
 
 
 def _load_windows(case: dict, inverse: dict) -> list[dict]:
-    return load_windows(case, inverse, emission_kernel_inventory=compile_emission_kernel_inventory(case))
+    windows = _read_windows(inverse)
+    _window_kernel_bindings(case, windows, compile_emission_kernel_inventory(case, CrossSectionLibrary()))
+    return windows
 
 
 def test_window_policy_defaults_to_physical_fit_with_illustrative_evidence() -> None:
@@ -504,9 +511,9 @@ def test_gain_prior_participates_in_nuisance_minimization() -> None:
     assert np.dot(residual, residual) == pytest.approx(expected.fun)
 
 
-def test_policy_rejects_empirical_fit_window() -> None:
-    with pytest.raises(ValueError, match="empirical or unmodeled windows"):
-        resolve_window_policy(_window("unsupported-fit", 500.0, model_coverage="empirical"))
+def test_policy_rejects_unmodeled_fit_window() -> None:
+    with pytest.raises(ValueError, match="unmodeled windows"):
+        resolve_window_policy(_window("unsupported-fit", 500.0, model_coverage="unmodeled"))
 
 
 def test_window_policy_fields_are_schema_checked() -> None:

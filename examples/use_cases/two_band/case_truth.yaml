@@ -2,7 +2,6 @@ eedf:
   kind: te_maxwell
   zones:
     - {te_eV: 3.0}
-emission_mode: physical
 
 gas_mixture:
   total_pressure_Pa: 1.0

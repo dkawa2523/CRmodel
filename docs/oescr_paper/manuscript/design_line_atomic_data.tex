@@ -21,7 +21,7 @@ $\sigma_D$はGaussianの標準偏差、$\gamma$はLorentzianの半値半幅（HW
 \Delta\nu_D^{\rm FWHM}=2\sqrt{2\ln2}\,\sigma_D .
 \label{eq:design-doppler-width}
 \end{equation}
-$T_{\mathrm{em}}$は発光粒子の並進温度であり、中性Arと背景ガスが熱平衡にある場合は$T_g$を使う。添付式の分母$2\sqrt{\ln2}$は$\exp[-(x/w_D)^2]$の幅パラメータ$w_D$に対応し、標準偏差は$w_D/\sqrt{2}$である。式\eqref{eq:design-intrinsic-profile}の標準偏差を半値全幅から得る分母は$2\sqrt{2\ln2}$となる。これはNISTの波長表示のDoppler半値全幅とも狭線近似で一致する\cite{nistatspec}。例えば$811.53\unit{nm}$を真空波長の近似として使い、Ar質量と$400\unit{K}$を与えると、Doppler半値全幅は約$0.837\unit{GHz}$となる。
+$T_{\mathrm{em}}$は発光粒子の並進温度であり、中性Arと背景ガスが熱平衡にある場合は$T_g$を使う。半値全幅の分母$2\sqrt{\ln2}$から得られるのは$\exp[-(x/w_D)^2]$の幅パラメータ$w_D$であり、標準偏差は$w_D/\sqrt{2}$である。式\eqref{eq:design-intrinsic-profile}の標準偏差を半値全幅から得る分母は$2\sqrt{2\ln2}$となる。これはNISTの波長表示のDoppler半値全幅とも狭線近似で一致する\cite{nistatspec}。例えば$811.53\unit{nm}$を真空波長の近似として使い、Ar質量と$400\unit{K}$を与えると、Doppler半値全幅は約$0.837\unit{GHz}$となる。
 
 孤立した遷移の自然幅は、上下準位それぞれの全自発放射率から決まる\cite{nistatspec}。
 \begin{equation}
@@ -62,7 +62,7 @@ A_{u\ell}
 \end{aligned}
 \label{eq:design-a-oscillator}
 \end{equation}
-$\lambda_{0,\text{Å}}$と$\lambda_{0,\mathrm{nm}}$は、それぞれÅとnmで表した真空波長の数値である。単一準位の統計重率は$g_s=2J_s+1$で、$gf=g_\ell f_{\ell u}$、$\log gf=\log_{10}(gf)$である。式の最初の係数は$8\pi^2[e^2/(4\pi\epsilon_0)]/(m_ec\lambda^2)$とも書ける。添付式の$8\pi^2e^2/\epsilon_0$をSIのまま用いると$A$は$4\pi$倍になる。原典が$gf$を掲載する場合は$g_\ell$を重ねて掛けず、$A$が既知ならその単位を揃えて収録する。M1、E2等は対応する遷移確率または遷移型の換算を用いる。
+$\lambda_{0,\text{Å}}$と$\lambda_{0,\mathrm{nm}}$は、それぞれÅとnmで表した真空波長の数値である。単一準位の統計重率は$g_s=2J_s+1$で、$gf=g_\ell f_{\ell u}$、$\log gf=\log_{10}(gf)$である。式の最初の係数は$8\pi^2[e^2/(4\pi\epsilon_0)]/(m_ec\lambda^2)$とも書ける。SIでは分母の$4\pi\epsilon_0$を含めて換算する。原典が$gf$を掲載する場合は$g_\ell$を重ねて掛けず、$A$が既知ならその単位を揃えて収録する。M1、E2等は対応する遷移確率または遷移型の換算を用いる。
 
 数値検算には、NISTのHe I 6678.15\,ÅのE1例を使える。原典の波長の数値と$g_\ell=3$、$g_u=5$、$f_{\ell u}=0.711$を式\eqref{eq:design-a-oscillator}へ入れると、掲載精度で$6.38\times10^7\,\mathrm{s^{-1}}$となる\cite{nistatspec}。データを追加する際は、この係数の検算に加え、準位差と波長の整合、上準位からの分岐和と独立な放射寿命との整合を調べる。
 

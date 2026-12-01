@@ -56,8 +56,10 @@ def _prepare_case(
 def _describe_preparation(project: ProjectManifest, prepared: OESCRModel | InverseSolver) -> None:
     from .inverse.optimize import InverseSolver
 
-    solver = prepared if isinstance(prepared, InverseSolver) else None
-    model = solver.model if solver is not None else prepared
+    if isinstance(prepared, InverseSolver):
+        solver, model = prepared, prepared.model
+    else:
+        solver, model = None, prepared
     print(f"Project: {project.name}")
     print(f"Case YAML: {project.case_yaml}")
     print(f"Default output: {project.default_output_dir}")

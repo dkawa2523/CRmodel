@@ -40,7 +40,6 @@ class Measurement:
     calibration_group_id: str | None = None
     id: str = ""
     prediction_key: str = ""
-    replicate_id: str = ""
     output_basis: str = "unspecified"
     output_unit: str = "arb"
     pixel_status: np.ndarray | None = None
@@ -230,7 +229,6 @@ def load_measurement_csv(
     measurement_id: str = "",
     prediction_key: str = "",
     calibration_group_id: str | None = None,
-    replicate_id: str = "",
     output_basis: str | None = None,
     output_unit: str | None = None,
 ) -> Measurement:
@@ -260,7 +258,6 @@ def load_measurement_csv(
         calibration_group_id=calibration_group_id,
         id=measurement_id,
         prediction_key=prediction_key,
-        replicate_id=replicate_id or measurement_id,
         output_basis=output_basis or metadata.get("output_basis", "unspecified"),
         output_unit=output_unit or metadata.get("output_unit", "arb"),
         pixel_status=pixel_status,
@@ -306,8 +303,6 @@ def load_canonical_measurements(
     """Load normalized bindings and match absolute measurement declarations."""
 
     bindings = inv_cfg.get("measurements", [])
-    if not isinstance(bindings, list):
-        raise ValueError("Normalized inverse measurements must be a list.")
     out: Dict[str, List[Measurement]] = {}
     absolute = inv_cfg.get("inference_mode") == "calibrated_absolute"
     for item in bindings:
@@ -328,7 +323,6 @@ def load_canonical_measurements(
             measurement_id=str(item["id"]),
             prediction_key=str(item["prediction_key"]),
             calibration_group_id=calibration_group_id,
-            replicate_id=str(item.get("replicate_id", item["id"])),
             output_basis=item.get("output_basis"),
             output_unit=item.get("output_unit"),
         )

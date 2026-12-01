@@ -1,6 +1,6 @@
 \section{主要記号と実装との対応}
 \small
-\begin{longtable}{p{24mm}p{43mm}p{86mm}}
+\begin{longtable}{p{24mm}p{43mm}>{\raggedright\arraybackslash}p{86mm}}
 \toprule 記号 & 意味・単位 & 主な設定または実装 \\
 \midrule\endhead
 $\Te,E_D,T_c,T_h$ & EEDFの温度・尺度 / eV & \code{eedf.kind}, \code{eedf.zones}、\path{physics/eedf.py} \\
@@ -18,21 +18,16 @@ $W,I_\lambda$ & 経路長 / m、分光放射輝度 & \code{geometry}、\path{geo
 $K,T,\mathcal C$ & LSF、透過率、単位換算 & \code{instruments}、\path{instrument/spec.py}等 \\
 $\boldsymbol F,\boldsymbol y$ & 予測・測定の波長ビン平均 & \code{prediction\_key}、観測CSV \\
 $C,J,D_p$ & 共分散、測定感度、条件付きプロファイル & \path{inverse/measurements.py}, \path{inverse/identifiability.py}, \path{inverse/profiles.py} \\
+$L_z,H_{\rm chord}$ & 領域内通過長 / m、電子密度の視線積分 / m$^{-2}$ & \code{electron\_density\_observations}、\path{inverse/electron_density.py} \\
 \bottomrule
 \end{longtable}
 \normalsize
 
 状態の\code{energy\_eV}と\code{degeneracy}は、準位の同定と原子データの記録に用いる。速度係数を決める閾値と断面積は反応レコード、光子エネルギーを決める波長は遷移レコードで管理する。したがって、準位データの改訂時には、対応する反応・遷移の値を併せて確認する。詳細釣合いに基づく脱励起率を採用する場合は、その関係を率モデルとして明示する。
 
-\section{再現手順と添付データ}
+\section{再現手順と保存済み根拠}
 \small
-本文の図表は、付属の \path{docs/oescr_paper/data/} にあるCSV・YAML・JSONと対応する。再計算はリポジトリまたは付属ZIPのルートで、Python 3.10以上の環境に依存を導入して行う。実行コマンド、出力の場所、公開実測の照合手順は \path{docs/oescr_paper/README.md} に記載した。
-\begin{quote}\small\ttfamily
-python -m pip install -e ".[dev]"\\
-python docs/oescr\_paper/reproduce/run\_benchmarks.py\\
-python docs/oescr\_paper/reproduce/make\_benchmark\_figures.py
-\end{quote}
-二帯域は \path{examples/use_cases/two_band/} の初期ケースと三つの逆解析設定、多視線は \path{examples/benchmarks/} の各 \code{project.yaml} を使う。標準結果の入口は \code{result.yaml} で、波長別の残差と採用・保留の区別は付随するCSVにある。共通状態ランナーの終了値1は、固定Ar/Cl$_2$入力の回復が既存基準に達しなかった結果を表す。
+本文の図表は、\path{docs/oescr_paper/data/} に収録した2026年11月22日の集計と対応する。実行環境、コマンドとソース・入力の識別情報は同ディレクトリの \path{run_manifest.json} にある。再計算と再組版は \path{docs/oescr_paper/README.md} の手順に従う。新しい確認出力は \path{.local_outputs/} の別ディレクトリへ保存する。
 
-2026年10月27日版の数値とソースは、リポジトリの \path{docs/oescr_paper/evidence/} に固定資料として保存している。本改訂版の再計算には、付属ZIPに同梱したソースと入力を用いる。計算環境と入力の識別情報は現行版の \path{data/run_manifest.json} に記録した。
+逆解析の標準結果は \code{result.yaml} から読み、波長別の残差と採用・保留は付随するCSVで確認する。共通状態ランナーの終了値1は、固定Ar/Cl$_2$入力の回復が既存基準に達しなかった判定を表す。
 \normalsize

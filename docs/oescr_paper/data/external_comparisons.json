@@ -1,703 +1,669 @@
 {
   "spoes": {
-    "command": [
-      "python",
-      "scripts/check_measured_oes.py",
-      "examples/validation/yuk_2026_spoes/source.yaml",
-      "--out",
-      ".local_outputs/paper_external/spoes.json"
-    ],
-    "result": {
-      "dataset_id": "yuk_2026_spoes_native_pixels",
-      "dataset_doi": "10.17632/9gy9v3h4mp.1",
-      "measurement_basis": "relative_detector_signal",
-      "detector_bins": 1937,
-      "common_valid_bins": 1934,
-      "feature_windows": [
-        {
-          "label": "NO_gamma_245.2",
-          "center_nm": 245.2,
-          "half_width_nm": 1.5,
-          "detector_bins": 9
-        }
-      ],
-      "groups": {
-        "normal_before": {
-          "within_pair_relative_l2": 0.0252639432217807,
-          "feature_net_area_signal_nm": {
-            "NO_gamma_245.2": [
-              897.9500000000024,
-              782.2500000000061
-            ]
-          },
-          "excluded_pixels_per_frame": [
-            3,
-            3
-          ]
-        },
-        "leak": {
-          "within_pair_relative_l2": 0.010573192949300852,
-          "feature_net_area_signal_nm": {
-            "NO_gamma_245.2": [
-              3149.3500000000067,
-              3086.10000000001
-            ]
-          },
-          "excluded_pixels_per_frame": [
-            3,
-            3
-          ]
-        },
-        "normal_after": {
-          "within_pair_relative_l2": 0.029130047272291418,
-          "feature_net_area_signal_nm": {
-            "NO_gamma_245.2": [
-              959.8499999999984,
-              834.850000000002
-            ]
-          },
-          "excluded_pixels_per_frame": [
-            3,
-            3
-          ]
-        }
-      },
-      "reference_group": "normal_before",
-      "mean_relative_l2_from_reference": {
-        "leak": 0.05535111200915297,
-        "normal_after": 0.015499395072439012
+    "dataset_id": "yuk_2026_spoes_native_pixels",
+    "dataset_doi": "10.17632/9gy9v3h4mp.1",
+    "measurement_basis": "relative_detector_signal",
+    "detector_bins": 1937,
+    "common_valid_bins": 1934,
+    "feature_windows": [
+      {
+        "label": "NO_gamma_245.2",
+        "center_nm": 245.2,
+        "half_width_nm": 1.5,
+        "detector_bins": 9
       }
+    ],
+    "groups": {
+      "normal_before": {
+        "within_pair_relative_l2": 0.0252639432217807,
+        "feature_net_area_signal_nm": {
+          "NO_gamma_245.2": [
+            897.9500000000024,
+            782.2500000000061
+          ]
+        },
+        "excluded_pixels_per_frame": [
+          3,
+          3
+        ]
+      },
+      "leak": {
+        "within_pair_relative_l2": 0.010573192949300852,
+        "feature_net_area_signal_nm": {
+          "NO_gamma_245.2": [
+            3149.3500000000067,
+            3086.10000000001
+          ]
+        },
+        "excluded_pixels_per_frame": [
+          3,
+          3
+        ]
+      },
+      "normal_after": {
+        "within_pair_relative_l2": 0.029130047272291418,
+        "feature_net_area_signal_nm": {
+          "NO_gamma_245.2": [
+            959.8499999999984,
+            834.850000000002
+          ]
+        },
+        "excluded_pixels_per_frame": [
+          3,
+          3
+        ]
+      }
+    },
+    "reference_group": "normal_before",
+    "mean_relative_l2_from_reference": {
+      "leak": 0.05535111200915297,
+      "normal_after": 0.015499395072439012
     }
   },
   "bosch": {
-    "command": [
-      "python",
-      "scripts/check_measured_oes.py",
-      "examples/validation/sayyed_2025_bosch_oes/source.yaml",
-      "--out",
-      ".local_outputs/paper_external/bosch.json"
-    ],
-    "result": {
-      "dataset_id": "sayyed_2025_bosch_oes_native_pixels",
-      "dataset_doi": "10.5281/zenodo.17122442",
-      "measurement_basis": "relative_detector_counts",
-      "detector_bins": 3648,
-      "common_valid_bins": 3648,
-      "feature_windows": [
-        {
-          "label": "feature_684.39",
-          "center_nm": 684.39,
-          "half_width_nm": 1.0,
-          "detector_bins": 11
-        },
-        {
-          "label": "feature_515.14",
-          "center_nm": 515.14,
-          "half_width_nm": 1.0,
-          "detector_bins": 11
-        }
-      ],
-      "groups": {
-        "Wafer_01": {
-          "within_pair_relative_l2": 0.2248216277073194,
-          "feature_net_area_signal_nm": {
-            "feature_684.39": [
-              13423.746291074522,
-              13325.664366135992
-            ],
-            "feature_515.14": [
-              -157.93641749600513,
-              -274.992631940745
-            ]
-          },
-          "excluded_pixels_per_frame": [
-            0,
-            0
-          ]
-        },
-        "Wafer_02": {
-          "within_pair_relative_l2": 0.2382287530868564,
-          "feature_net_area_signal_nm": {
-            "feature_684.39": [
-              4748.6723071864135,
-              5485.678231471368
-            ],
-            "feature_515.14": [
-              9200.280976525582,
-              9613.499104329438
-            ]
-          },
-          "excluded_pixels_per_frame": [
-            0,
-            0
-          ]
-        }
+    "dataset_id": "sayyed_2025_bosch_oes_native_pixels",
+    "dataset_doi": "10.5281/zenodo.17122442",
+    "measurement_basis": "relative_detector_counts",
+    "detector_bins": 3648,
+    "common_valid_bins": 3648,
+    "feature_windows": [
+      {
+        "label": "feature_684.39",
+        "center_nm": 684.39,
+        "half_width_nm": 1.0,
+        "detector_bins": 11
       },
-      "reference_group": "Wafer_01",
-      "mean_relative_l2_from_reference": {
-        "Wafer_02": 0.2876327266275287
+      {
+        "label": "feature_515.14",
+        "center_nm": 515.14,
+        "half_width_nm": 1.0,
+        "detector_bins": 11
       }
-    }
-  },
-  "alexis": {
-    "command": [
-      "python",
-      "scripts/check_argon_line_benchmark.py",
-      "--out",
-      ".local_outputs/paper_external/alexis.json"
     ],
-    "result": {
-      "dataset_id": "williamson_2026_alexis_figure7",
-      "measured_source_doi": "10.1088/1361-6595/ae7cb1",
-      "measurement_sha256_lf": "0029648f2f414b1aac1d3918032aa5a8f8fe7f973d32a9497191d64df655dcdf",
-      "electron_input": {
-        "method": "swept_langmuir_probe",
-        "electron_temperature_eV": 7.3,
-        "electron_density_m3": 660000000000000.0
-      },
-      "model": "optically thin direct excitation with a Maxwellian at the independent probe temperature",
-      "model_packs_sha256": {
-        "ar_4p_six_kernel_candidate.yaml": "529190750f9e67cb177dfd44c09a255345c977ddba8d67c563ab0e8b207020ed",
-        "ar_4p_alexis_extension.yaml": "dd0a968caa284418ecdd076660617c0d2d90d9b1c8ea334307fd759e399e94af"
-      },
-      "excitation_artifacts": {
-        "Ar_ground_2p10": [
-          {
-            "process_id": "exc_Ar_ground_to_2p10",
-            "sha256": "13da80b14f79246f9f366fe3603cf504f11d2ca2c0cf50bcb76446c537beff65"
-          }
-        ],
-        "Ar_ground_2p9": [
-          {
-            "process_id": "exc_Ar_ground_to_2p9",
-            "sha256": "ed4eb2746847de45150ead86939b9eaa95e12752f5778a0ac8dd3eb72b56c6cb"
-          }
-        ],
-        "Ar_ground_2p8": [
-          {
-            "process_id": "exc_Ar_ground_to_2p8",
-            "sha256": "86089ff806d039dceb388589a33b886979a7c94658c3f17dddb5ea755ca3be06"
-          }
-        ],
-        "Ar_ground_2p7": [
-          {
-            "process_id": "exc_Ar_ground_to_2p7",
-            "sha256": "80607aa6d04aad2f871e321d664207382788f0548a0d1b08749f5600a2cbc33e"
-          }
-        ],
-        "Ar_ground_2p6": [
-          {
-            "process_id": "exc_Ar_ground_to_2p6",
-            "sha256": "e8d3960d79345ae125dc9a617af753a8d983fd993621cba488cb38965f28f5a4"
-          }
-        ],
-        "Ar_ground_2p1": [
-          {
-            "process_id": "exc_Ar_ground_to_2p1",
-            "sha256": "9800c4ac83f0f618df4963e53d612428d459f2a56a9592f00c7a930991488549"
-          }
-        ],
-        "Ar_ground_2p2": [
-          {
-            "process_id": "exc_Ar_ground_to_2p2",
-            "sha256": "468e3c055cf7bf873bc0359efae2a0bf7bf4c0eee312678f26c5224b6357658a"
-          }
-        ],
-        "Ar_ground_2p3": [
-          {
-            "process_id": "exc_Ar_ground_to_2p3",
-            "sha256": "2559a7a64de15c0aeb40dc1505893e45f0fd04d1d125c1cf807c67352f8a5fd3"
-          }
+    "groups": {
+      "Wafer_01": {
+        "within_pair_relative_l2": 0.2248216277073194,
+        "feature_net_area_signal_nm": {
+          "feature_684.39": [
+            13423.746291074522,
+            13325.664366135992
+          ],
+          "feature_515.14": [
+            -157.93641749600513,
+            -274.992631940745
+          ]
+        },
+        "excluded_pixels_per_frame": [
+          0,
+          0
         ]
       },
-      "published_reference": "Ar_2p4_852",
-      "comparison_reference": "Ar_2p6_763",
-      "comparison_basis": "relative_photon_emissivity",
-      "compared_upper_state_count_including_reference": 5,
-      "line_ratios": [
-        {
-          "numerator": "Ar_2p2_727",
-          "denominator": "Ar_2p6_763",
-          "numerator_upper_state": "Ar_2p2",
-          "denominator_upper_state": "Ar_2p6",
-          "measured": 0.03999698741107912,
-          "predicted": 0.025860482669519347,
-          "relative_error": -0.35343923771728813,
-          "published_margin_envelope": [
-            0.032724807881792,
-            0.04888520683576337
+      "Wafer_02": {
+        "within_pair_relative_l2": 0.2382287530868564,
+        "feature_net_area_signal_nm": {
+          "feature_684.39": [
+            4748.6723071864135,
+            5485.678231471368
           ],
-          "within_envelope": false
+          "feature_515.14": [
+            9200.280976525582,
+            9613.499104329438
+          ]
         },
-        {
-          "numerator": "Ar_2p3_738",
-          "denominator": "Ar_2p6_763",
-          "numerator_upper_state": "Ar_2p3",
-          "denominator_upper_state": "Ar_2p6",
-          "measured": 0.26286429033566017,
-          "predicted": 0.2253608173326667,
-          "relative_error": -0.1426723765145279,
-          "published_margin_envelope": [
-            0.21507078300190377,
-            0.321278577076918
-          ],
-          "within_envelope": true
-        },
-        {
-          "numerator": "Ar_2p9_811",
-          "denominator": "Ar_2p6_763",
-          "numerator_upper_state": "Ar_2p9",
-          "denominator_upper_state": "Ar_2p6",
-          "measured": 2.5944574856504348,
-          "predicted": 1.9385010633443864,
-          "relative_error": -0.252829898325198,
-          "published_margin_envelope": [
-            2.122737942804901,
-            3.171003593572754
-          ],
-          "within_envelope": false
-        },
-        {
-          "numerator": "Ar_2p2_826",
-          "denominator": "Ar_2p6_763",
-          "numerator_upper_state": "Ar_2p2",
-          "denominator_upper_state": "Ar_2p6",
-          "measured": 0.31026289707821075,
-          "predicted": 0.2162105928107355,
-          "relative_error": -0.3031374526351007,
-          "published_margin_envelope": [
-            0.25385146124580876,
-            0.3792102075400354
-          ],
-          "within_envelope": false
-        },
-        {
-          "numerator": "Ar_2p3_840",
-          "denominator": "Ar_2p6_763",
-          "numerator_upper_state": "Ar_2p3",
-          "denominator_upper_state": "Ar_2p6",
-          "measured": 0.6511415536972873,
-          "predicted": 0.5912407325315844,
-          "relative_error": -0.0919935470644998,
-          "published_margin_envelope": [
-            0.5327521802977805,
-            0.795839676741129
-          ],
-          "within_envelope": true
-        },
-        {
-          "numerator": "Ar_2p8_842",
-          "denominator": "Ar_2p6_763",
-          "numerator_upper_state": "Ar_2p8",
-          "denominator_upper_state": "Ar_2p6",
-          "measured": 1.09310328148196,
-          "predicted": 0.7622328666609182,
-          "relative_error": -0.3026890692089669,
-          "published_margin_envelope": [
-            0.8943572303034217,
-            1.3360151218112846
-          ],
-          "within_envelope": false
-        }
-      ],
-      "same_upper_branch_checks": [
-        {
-          "numerator": "Ar_2p2_826",
-          "denominator": "Ar_2p2_727",
-          "numerator_upper_state": "Ar_2p2",
-          "denominator_upper_state": "Ar_2p2",
-          "measured": 7.757156655060184,
-          "predicted": 8.360655737704919,
-          "relative_error": 0.07779900670834805,
-          "published_margin_envelope": [
-            6.346764535958332,
-            9.480969245073558
-          ],
-          "within_envelope": true
-        },
-        {
-          "numerator": "Ar_2p3_840",
-          "denominator": "Ar_2p3_738",
-          "numerator_upper_state": "Ar_2p3",
-          "denominator_upper_state": "Ar_2p3",
-          "measured": 2.4771015981890234,
-          "predicted": 2.623529411764706,
-          "relative_error": 0.059112558678551475,
-          "published_margin_envelope": [
-            2.0267194894273826,
-            3.0275686200088066
-          ],
-          "within_envelope": true
-        }
-      ],
-      "unmodeled_transitions": [
-        "Ar_2p4_794",
-        "Ar_2p4_852",
-        "Ar_2p5_751"
-      ],
-      "interpretation": "Published margins are propagated as separate numerator and denominator ranges. The ratios share a reference and are not independent tests. The comparison conditions on the probe and reports relative integrated line emission. Electron and ground-state densities cancel from the thin direct line ratios; the probe density records the condition."
+        "excluded_pixels_per_frame": [
+          0,
+          0
+        ]
+      }
+    },
+    "reference_group": "Wafer_01",
+    "mean_relative_l2_from_reference": {
+      "Wafer_02": 0.2876327266275287
     }
   },
-  "ar_ccp": {
-    "command": [
-      "python",
-      "scripts/check_argon_population_benchmark.py",
-      "--out",
-      ".local_outputs/paper_external/ar_ccp.json"
-    ],
-    "result": {
-      "dataset_id": "tsagkaridis_2025_ar_ccp_figure5",
-      "measurement_basis": "absolute_excited_state_population_m-3",
-      "measurement_reference": "10.1088/1361-6595/ae0c33",
-      "measurement_sha256_lf": "73d6798cb2834caeb83f9f031fb765def87273b3ea88b192ccfd88e8add213a9",
-      "model_pack_sha256": "529190750f9e67cb177dfd44c09a255345c977ddba8d67c563ab0e8b207020ed",
-      "cross_section_sha256_by_level": {
-        "Ar_2p10": "13da80b14f79246f9f366fe3603cf504f11d2ca2c0cf50bcb76446c537beff65",
-        "Ar_2p9": "ed4eb2746847de45150ead86939b9eaa95e12752f5778a0ac8dd3eb72b56c6cb",
-        "Ar_2p8": "86089ff806d039dceb388589a33b886979a7c94658c3f17dddb5ea755ca3be06",
-        "Ar_2p7": "80607aa6d04aad2f871e321d664207382788f0548a0d1b08749f5600a2cbc33e",
-        "Ar_2p6": "e8d3960d79345ae125dc9a617af753a8d983fd993621cba488cb38965f28f5a4",
-        "Ar_2p1": "9800c4ac83f0f618df4963e53d612428d459f2a56a9592f00c7a930991488549"
-      },
-      "energy_support_eV": [
-        0.0,
-        1000.0
+  "argon_line": {
+    "dataset_id": "williamson_2026_alexis_figure7",
+    "measured_source_doi": "10.1088/1361-6595/ae7cb1",
+    "measurement_sha256_lf": "0029648f2f414b1aac1d3918032aa5a8f8fe7f973d32a9497191d64df655dcdf",
+    "electron_input": {
+      "method": "swept_langmuir_probe",
+      "electron_temperature_eV": 7.3,
+      "electron_density_m3": 660000000000000.0
+    },
+    "model": "optically thin direct excitation with a Maxwellian at the independent probe temperature",
+    "model_packs_sha256": {
+      "ar_4p_six_kernel_candidate.yaml": "529190750f9e67cb177dfd44c09a255345c977ddba8d67c563ab0e8b207020ed",
+      "ar_4p_alexis_extension.yaml": "dd0a968caa284418ecdd076660617c0d2d90d9b1c8ea334307fd759e399e94af"
+    },
+    "excitation_artifacts": {
+      "Ar_ground_2p10": [
+        {
+          "process_id": "exc_Ar_ground_to_2p10",
+          "sha256": "13da80b14f79246f9f366fe3603cf504f11d2ca2c0cf50bcb76446c537beff65"
+        }
       ],
-      "scope": "Conditional consistency of six state populations with the direct-excitation cone.",
-      "interpretation": "A factor of 1 means a cone point fits the stated bounds. Published intervals are marginal. The closest cone point represents geometric agreement under the stated model.",
-      "modeled_wavelengths_nm_by_level": {
-        "Ar_2p10": [
-          912.2967,
-          965.7786,
-          1047.0054,
-          1148.8109
-        ],
-        "Ar_2p9": [
-          811.5311
-        ],
-        "Ar_2p8": [
-          801.4786,
-          842.4648,
-          978.4503
-        ],
-        "Ar_2p7": [
-          772.3761,
-          810.3693,
-          866.7944,
-          935.422
-        ],
-        "Ar_2p6": [
-          763.5106,
-          800.6157,
-          922.4499
-        ],
-        "Ar_2p1": [
-          667.7282,
-          750.3869
-        ]
-      },
-      "conditions": [
+      "Ar_ground_2p9": [
         {
-          "pressure_torr": 0.5,
-          "voltage_pp_V": 150,
-          "interval_expansion_factor": 1.0,
-          "central_expansion_factor_after_digitization": 1.2609863558345553,
-          "levels": {
-            "Ar_2p10": {
-              "central_m3": 868483300000.0,
-              "published_lower_m3": 170250900000.0,
-              "published_upper_m3": 1946662000000.0,
-              "closest_cone_population_m3": 648031412062.3866
-            },
-            "Ar_2p9": {
-              "central_m3": 297443800000.0,
-              "published_lower_m3": null,
-              "published_upper_m3": 666705500000.0,
-              "closest_cone_population_m3": 398630325907.2227
-            },
-            "Ar_2p8": {
-              "central_m3": 428065000000.0,
-              "published_lower_m3": 81397340000.0,
-              "published_upper_m3": 959486300000.0,
-              "closest_cone_population_m3": 552398560791.194
-            },
-            "Ar_2p7": {
-              "central_m3": 418120200000.0,
-              "published_lower_m3": 81965140000.0,
-              "published_upper_m3": 966179400000.0,
-              "closest_cone_population_m3": 311986452264.3181
-            },
-            "Ar_2p6": {
-              "central_m3": 367597100000.0,
-              "published_lower_m3": 72060980000.0,
-              "published_upper_m3": 849432200000.0,
-              "closest_cone_population_m3": 492648869384.8933
-            },
-            "Ar_2p1": {
-              "central_m3": 1642890000000.0,
-              "published_lower_m3": 342287900000.0,
-              "published_upper_m3": 3796340000000.0,
-              "closest_cone_population_m3": 1225866204408.4932
-            }
-          },
-          "unmodeled_levels": [
-            "Ar_2p2",
-            "Ar_2p3",
-            "Ar_2p4",
-            "Ar_2p5"
-          ]
-        },
+          "process_id": "exc_Ar_ground_to_2p9",
+          "sha256": "ed4eb2746847de45150ead86939b9eaa95e12752f5778a0ac8dd3eb72b56c6cb"
+        }
+      ],
+      "Ar_ground_2p8": [
         {
-          "pressure_torr": 0.5,
-          "voltage_pp_V": 300,
-          "interval_expansion_factor": 1.0,
-          "central_expansion_factor_after_digitization": 1.2786514027350486,
-          "levels": {
-            "Ar_2p10": {
-              "central_m3": 1042621000000.0,
-              "published_lower_m3": 210708500000.0,
-              "published_upper_m3": 2336984000000.0,
-              "closest_cone_population_m3": 767218881073.5485
-            },
-            "Ar_2p9": {
-              "central_m3": 379511600000.0,
-              "published_lower_m3": 76697390000.0,
-              "published_upper_m3": 850656300000.0,
-              "closest_cone_population_m3": 515741692057.81714
-            },
-            "Ar_2p8": {
-              "central_m3": 537917900000.0,
-              "published_lower_m3": 103855700000.0,
-              "published_upper_m3": 1187494000000.0,
-              "closest_cone_population_m3": 624757498856.9957
-            },
-            "Ar_2p7": {
-              "central_m3": 533483800000.0,
-              "published_lower_m3": 101442900000.0,
-              "published_upper_m3": 1232758000000.0,
-              "closest_cone_population_m3": 392567235943.7149
-            },
-            "Ar_2p6": {
-              "central_m3": 448075300000.0,
-              "published_lower_m3": 89185190000.0,
-              "published_upper_m3": 1019750000000.0,
-              "closest_cone_population_m3": 608917127674.9569
-            },
-            "Ar_2p1": {
-              "central_m3": 2161007000000.0,
-              "published_lower_m3": 450234900000.0,
-              "published_upper_m3": 4993588000000.0,
-              "closest_cone_population_m3": 1590189889261.939
-            }
-          },
-          "unmodeled_levels": [
-            "Ar_2p2",
-            "Ar_2p3",
-            "Ar_2p4",
-            "Ar_2p5"
-          ]
-        },
+          "process_id": "exc_Ar_ground_to_2p8",
+          "sha256": "86089ff806d039dceb388589a33b886979a7c94658c3f17dddb5ea755ca3be06"
+        }
+      ],
+      "Ar_ground_2p7": [
         {
-          "pressure_torr": 1.0,
-          "voltage_pp_V": 150,
-          "interval_expansion_factor": 1.0,
-          "central_expansion_factor_after_digitization": 1.2284251741535988,
-          "levels": {
-            "Ar_2p10": {
-              "central_m3": 2560579000000.0,
-              "published_lower_m3": 509659300000.0,
-              "published_upper_m3": 5652669000000.0,
-              "closest_cone_population_m3": 1961256721914.864
-            },
-            "Ar_2p9": {
-              "central_m3": 863709900000.0,
-              "published_lower_m3": 174551400000.0,
-              "published_upper_m3": 1935963000000.0,
-              "closest_cone_population_m3": 1127643009371.4338
-            },
-            "Ar_2p8": {
-              "central_m3": 1067419000000.0,
-              "published_lower_m3": 202971800000.0,
-              "published_upper_m3": 2392567000000.0,
-              "closest_cone_population_m3": 1393601686649.8955
-            },
-            "Ar_2p7": {
-              "central_m3": 1142376000000.0,
-              "published_lower_m3": 217224900000.0,
-              "published_upper_m3": 2639768000000.0,
-              "closest_cone_population_m3": 874994526221.5479
-            },
-            "Ar_2p6": {
-              "central_m3": 1067419000000.0,
-              "published_lower_m3": 209248900000.0,
-              "published_upper_m3": 2392567000000.0,
-              "closest_cone_population_m3": 1393601686646.7168
-            },
-            "Ar_2p1": {
-              "central_m3": 3738964000000.0,
-              "published_lower_m3": 803085700000.0,
-              "published_upper_m3": 8380702000000.0,
-              "closest_cone_population_m3": 3116288851905.9097
-            }
-          },
-          "unmodeled_levels": [
-            "Ar_2p2",
-            "Ar_2p3",
-            "Ar_2p4",
-            "Ar_2p5"
-          ]
-        },
+          "process_id": "exc_Ar_ground_to_2p7",
+          "sha256": "80607aa6d04aad2f871e321d664207382788f0548a0d1b08749f5600a2cbc33e"
+        }
+      ],
+      "Ar_ground_2p6": [
         {
-          "pressure_torr": 1.0,
-          "voltage_pp_V": 300,
-          "interval_expansion_factor": 1.0,
-          "central_expansion_factor_after_digitization": 1.1922923018525127,
-          "levels": {
-            "Ar_2p10": {
-              "central_m3": 4363346000000.0,
-              "published_lower_m3": 855357600000.0,
-              "published_upper_m3": 9780223000000.0,
-              "closest_cone_population_m3": 3443355687385.474
-            },
-            "Ar_2p9": {
-              "central_m3": 1740206000000.0,
-              "published_lower_m3": 351686900000.0,
-              "published_upper_m3": 3900585000000.0,
-              "closest_cone_population_m3": 2205151479734.043
-            },
-            "Ar_2p8": {
-              "central_m3": 1846844000000.0,
-              "published_lower_m3": 351180900000.0,
-              "published_upper_m3": 4267632000000.0,
-              "closest_cone_population_m3": 2340280851481.199
-            },
-            "Ar_2p7": {
-              "central_m3": 2068929000000.0,
-              "published_lower_m3": 387464900000.0,
-              "published_upper_m3": 4708564000000.0,
-              "closest_cone_population_m3": 1632705368528.6946
-            },
-            "Ar_2p6": {
-              "central_m3": 1962842000000.0,
-              "published_lower_m3": 373238000000.0,
-              "published_upper_m3": 4399613000000.0,
-              "closest_cone_population_m3": 2420389004891.3516
-            },
-            "Ar_2p1": {
-              "central_m3": 6086835000000.0,
-              "published_lower_m3": 1268162000000.0,
-              "published_upper_m3": 13643340000000.0,
-              "closest_cone_population_m3": 5378679010724.966
-            }
-          },
-          "unmodeled_levels": [
-            "Ar_2p2",
-            "Ar_2p3",
-            "Ar_2p4",
-            "Ar_2p5"
-          ]
-        },
+          "process_id": "exc_Ar_ground_to_2p6",
+          "sha256": "e8d3960d79345ae125dc9a617af753a8d983fd993621cba488cb38965f28f5a4"
+        }
+      ],
+      "Ar_ground_2p1": [
         {
-          "pressure_torr": 5.0,
-          "voltage_pp_V": 150,
-          "interval_expansion_factor": 1.0,
-          "central_expansion_factor_after_digitization": 1.8182776193286063,
-          "levels": {
-            "Ar_2p10": {
-              "central_m3": 5916908000000.0,
-              "published_lower_m3": 1159906000000.0,
-              "published_upper_m3": 13262450000000.0,
-              "closest_cone_population_m3": 3061819587284.163
-            },
-            "Ar_2p9": {
-              "central_m3": 1136097000000.0,
-              "published_lower_m3": 229599600000.0,
-              "published_upper_m3": 2546505000000.0,
-              "closest_cone_population_m3": 2195485800663.5793
-            },
-            "Ar_2p8": {
-              "central_m3": 1846844000000.0,
-              "published_lower_m3": 340646000000.0,
-              "published_upper_m3": 4139610000000.0,
-              "closest_cone_population_m3": 1709216892285.8362
-            },
-            "Ar_2p7": {
-              "central_m3": 2763166000000.0,
-              "published_lower_m3": 541670300000.0,
-              "published_upper_m3": 6385039000000.0,
-              "closest_cone_population_m3": 1429854204547.1812
-            },
-            "Ar_2p6": {
-              "central_m3": 3099546000000.0,
-              "published_lower_m3": 589384300000.0,
-              "published_upper_m3": 6947477000000.0,
-              "closest_cone_population_m3": 1603920604222.6125
-            },
-            "Ar_2p1": {
-              "central_m3": 1642890000000.0,
-              "published_lower_m3": 342287900000.0,
-              "published_upper_m3": 3682456000000.0,
-              "closest_cone_population_m3": 3174853614658.077
-            }
-          },
-          "unmodeled_levels": [
-            "Ar_2p2",
-            "Ar_2p3",
-            "Ar_2p4",
-            "Ar_2p5"
-          ]
-        },
+          "process_id": "exc_Ar_ground_to_2p1",
+          "sha256": "9800c4ac83f0f618df4963e53d612428d459f2a56a9592f00c7a930991488549"
+        }
+      ],
+      "Ar_ground_2p2": [
         {
-          "pressure_torr": 5.0,
-          "voltage_pp_V": 300,
-          "interval_expansion_factor": 1.0,
-          "central_expansion_factor_after_digitization": 1.9423481009649313,
-          "levels": {
-            "Ar_2p10": {
-              "central_m3": 14980760000000.0,
-              "published_lower_m3": 2892333000000.0,
-              "published_upper_m3": 34093910000000.0,
-              "closest_cone_population_m3": 7256910295091.463
-            },
-            "Ar_2p9": {
-              "central_m3": 3400995000000.0,
-              "published_lower_m3": 687324000000.0,
-              "published_upper_m3": 7623161000000.0,
-              "closest_cone_population_m3": 7020823984918.251
-            },
-            "Ar_2p8": {
-              "central_m3": 5528672000000.0,
-              "published_lower_m3": 1051287000000.0,
-              "published_upper_m3": 12392240000000.0,
-              "closest_cone_population_m3": 2678173654406.101
-            },
-            "Ar_2p7": {
-              "central_m3": 7549443000000.0,
-              "published_lower_m3": 1392477000000.0,
-              "published_upper_m3": 16921700000000.0,
-              "closest_cone_population_m3": 3657066172137.049
-            },
-            "Ar_2p6": {
-              "central_m3": 7272244000000.0,
-              "published_lower_m3": 1382830000000.0,
-              "published_upper_m3": 15811390000000.0,
-              "closest_cone_population_m3": 4015835092707.4126
-            },
-            "Ar_2p1": {
-              "central_m3": 3518004000000.0,
-              "published_lower_m3": 710970900000.0,
-              "published_upper_m3": 7885430000000.0,
-              "closest_cone_population_m3": 7262370824491.168
-            }
-          },
-          "unmodeled_levels": [
-            "Ar_2p2",
-            "Ar_2p3",
-            "Ar_2p4",
-            "Ar_2p5"
-          ]
+          "process_id": "exc_Ar_ground_to_2p2",
+          "sha256": "468e3c055cf7bf873bc0359efae2a0bf7bf4c0eee312678f26c5224b6357658a"
+        }
+      ],
+      "Ar_ground_2p3": [
+        {
+          "process_id": "exc_Ar_ground_to_2p3",
+          "sha256": "2559a7a64de15c0aeb40dc1505893e45f0fd04d1d125c1cf807c67352f8a5fd3"
         }
       ]
-    }
+    },
+    "published_reference": "Ar_2p4_852",
+    "comparison_reference": "Ar_2p6_763",
+    "comparison_basis": "relative_photon_emissivity",
+    "compared_upper_state_count_including_reference": 5,
+    "line_ratios": [
+      {
+        "numerator": "Ar_2p2_727",
+        "denominator": "Ar_2p6_763",
+        "numerator_upper_state": "Ar_2p2",
+        "denominator_upper_state": "Ar_2p6",
+        "measured": 0.03999698741107912,
+        "predicted": 0.025860482669519347,
+        "relative_error": -0.35343923771728813,
+        "published_margin_envelope": [
+          0.032724807881792,
+          0.04888520683576337
+        ],
+        "within_envelope": false
+      },
+      {
+        "numerator": "Ar_2p3_738",
+        "denominator": "Ar_2p6_763",
+        "numerator_upper_state": "Ar_2p3",
+        "denominator_upper_state": "Ar_2p6",
+        "measured": 0.26286429033566017,
+        "predicted": 0.2253608173326667,
+        "relative_error": -0.1426723765145279,
+        "published_margin_envelope": [
+          0.21507078300190377,
+          0.321278577076918
+        ],
+        "within_envelope": true
+      },
+      {
+        "numerator": "Ar_2p9_811",
+        "denominator": "Ar_2p6_763",
+        "numerator_upper_state": "Ar_2p9",
+        "denominator_upper_state": "Ar_2p6",
+        "measured": 2.5944574856504348,
+        "predicted": 1.9385010633443864,
+        "relative_error": -0.252829898325198,
+        "published_margin_envelope": [
+          2.122737942804901,
+          3.171003593572754
+        ],
+        "within_envelope": false
+      },
+      {
+        "numerator": "Ar_2p2_826",
+        "denominator": "Ar_2p6_763",
+        "numerator_upper_state": "Ar_2p2",
+        "denominator_upper_state": "Ar_2p6",
+        "measured": 0.31026289707821075,
+        "predicted": 0.2162105928107355,
+        "relative_error": -0.3031374526351007,
+        "published_margin_envelope": [
+          0.25385146124580876,
+          0.3792102075400354
+        ],
+        "within_envelope": false
+      },
+      {
+        "numerator": "Ar_2p3_840",
+        "denominator": "Ar_2p6_763",
+        "numerator_upper_state": "Ar_2p3",
+        "denominator_upper_state": "Ar_2p6",
+        "measured": 0.6511415536972873,
+        "predicted": 0.5912407325315844,
+        "relative_error": -0.0919935470644998,
+        "published_margin_envelope": [
+          0.5327521802977805,
+          0.795839676741129
+        ],
+        "within_envelope": true
+      },
+      {
+        "numerator": "Ar_2p8_842",
+        "denominator": "Ar_2p6_763",
+        "numerator_upper_state": "Ar_2p8",
+        "denominator_upper_state": "Ar_2p6",
+        "measured": 1.09310328148196,
+        "predicted": 0.7622328666609182,
+        "relative_error": -0.3026890692089669,
+        "published_margin_envelope": [
+          0.8943572303034217,
+          1.3360151218112846
+        ],
+        "within_envelope": false
+      }
+    ],
+    "same_upper_branch_checks": [
+      {
+        "numerator": "Ar_2p2_826",
+        "denominator": "Ar_2p2_727",
+        "numerator_upper_state": "Ar_2p2",
+        "denominator_upper_state": "Ar_2p2",
+        "measured": 7.757156655060184,
+        "predicted": 8.360655737704919,
+        "relative_error": 0.07779900670834805,
+        "published_margin_envelope": [
+          6.346764535958332,
+          9.480969245073558
+        ],
+        "within_envelope": true
+      },
+      {
+        "numerator": "Ar_2p3_840",
+        "denominator": "Ar_2p3_738",
+        "numerator_upper_state": "Ar_2p3",
+        "denominator_upper_state": "Ar_2p3",
+        "measured": 2.4771015981890234,
+        "predicted": 2.623529411764706,
+        "relative_error": 0.059112558678551475,
+        "published_margin_envelope": [
+          2.0267194894273826,
+          3.0275686200088066
+        ],
+        "within_envelope": true
+      }
+    ],
+    "unmodeled_transitions": [
+      "Ar_2p4_794",
+      "Ar_2p4_852",
+      "Ar_2p5_751"
+    ],
+    "interpretation": "Published margins are propagated as separate numerator and denominator ranges. The ratios share a reference and are not independent tests. The comparison conditions on the probe and reports relative integrated line emission. Electron and ground-state densities cancel from the thin direct line ratios; the probe density records the condition."
+  },
+  "argon_population": {
+    "dataset_id": "tsagkaridis_2025_ar_ccp_figure5",
+    "measurement_basis": "absolute_excited_state_population_m-3",
+    "measurement_reference": "10.1088/1361-6595/ae0c33",
+    "measurement_sha256_lf": "73d6798cb2834caeb83f9f031fb765def87273b3ea88b192ccfd88e8add213a9",
+    "model_pack_sha256": "529190750f9e67cb177dfd44c09a255345c977ddba8d67c563ab0e8b207020ed",
+    "cross_section_sha256_by_level": {
+      "Ar_2p10": "13da80b14f79246f9f366fe3603cf504f11d2ca2c0cf50bcb76446c537beff65",
+      "Ar_2p9": "ed4eb2746847de45150ead86939b9eaa95e12752f5778a0ac8dd3eb72b56c6cb",
+      "Ar_2p8": "86089ff806d039dceb388589a33b886979a7c94658c3f17dddb5ea755ca3be06",
+      "Ar_2p7": "80607aa6d04aad2f871e321d664207382788f0548a0d1b08749f5600a2cbc33e",
+      "Ar_2p6": "e8d3960d79345ae125dc9a617af753a8d983fd993621cba488cb38965f28f5a4",
+      "Ar_2p1": "9800c4ac83f0f618df4963e53d612428d459f2a56a9592f00c7a930991488549"
+    },
+    "energy_support_eV": [
+      0.0,
+      1000.0
+    ],
+    "scope": "Conditional consistency of six state populations with the direct-excitation cone.",
+    "interpretation": "A factor of 1 means a cone point fits the stated bounds. Published intervals are marginal. The closest cone point represents geometric agreement under the stated model.",
+    "modeled_wavelengths_nm_by_level": {
+      "Ar_2p10": [
+        912.2967,
+        965.7786,
+        1047.0054,
+        1148.8109
+      ],
+      "Ar_2p9": [
+        811.5311
+      ],
+      "Ar_2p8": [
+        801.4786,
+        842.4648,
+        978.4503
+      ],
+      "Ar_2p7": [
+        772.3761,
+        810.3693,
+        866.7944,
+        935.422
+      ],
+      "Ar_2p6": [
+        763.5106,
+        800.6157,
+        922.4499
+      ],
+      "Ar_2p1": [
+        667.7282,
+        750.3869
+      ]
+    },
+    "conditions": [
+      {
+        "pressure_torr": 0.5,
+        "voltage_pp_V": 150,
+        "interval_expansion_factor": 1.0,
+        "central_expansion_factor_after_digitization": 1.2609863558345553,
+        "levels": {
+          "Ar_2p10": {
+            "central_m3": 868483300000.0,
+            "published_lower_m3": 170250900000.0,
+            "published_upper_m3": 1946662000000.0,
+            "closest_cone_population_m3": 648031412062.3866
+          },
+          "Ar_2p9": {
+            "central_m3": 297443800000.0,
+            "published_lower_m3": null,
+            "published_upper_m3": 666705500000.0,
+            "closest_cone_population_m3": 398630325907.2227
+          },
+          "Ar_2p8": {
+            "central_m3": 428065000000.0,
+            "published_lower_m3": 81397340000.0,
+            "published_upper_m3": 959486300000.0,
+            "closest_cone_population_m3": 552398560791.194
+          },
+          "Ar_2p7": {
+            "central_m3": 418120200000.0,
+            "published_lower_m3": 81965140000.0,
+            "published_upper_m3": 966179400000.0,
+            "closest_cone_population_m3": 311986452264.3181
+          },
+          "Ar_2p6": {
+            "central_m3": 367597100000.0,
+            "published_lower_m3": 72060980000.0,
+            "published_upper_m3": 849432200000.0,
+            "closest_cone_population_m3": 492648869384.8933
+          },
+          "Ar_2p1": {
+            "central_m3": 1642890000000.0,
+            "published_lower_m3": 342287900000.0,
+            "published_upper_m3": 3796340000000.0,
+            "closest_cone_population_m3": 1225866204408.4932
+          }
+        },
+        "unmodeled_levels": [
+          "Ar_2p2",
+          "Ar_2p3",
+          "Ar_2p4",
+          "Ar_2p5"
+        ]
+      },
+      {
+        "pressure_torr": 0.5,
+        "voltage_pp_V": 300,
+        "interval_expansion_factor": 1.0,
+        "central_expansion_factor_after_digitization": 1.2786514027350486,
+        "levels": {
+          "Ar_2p10": {
+            "central_m3": 1042621000000.0,
+            "published_lower_m3": 210708500000.0,
+            "published_upper_m3": 2336984000000.0,
+            "closest_cone_population_m3": 767218881073.5485
+          },
+          "Ar_2p9": {
+            "central_m3": 379511600000.0,
+            "published_lower_m3": 76697390000.0,
+            "published_upper_m3": 850656300000.0,
+            "closest_cone_population_m3": 515741692057.81714
+          },
+          "Ar_2p8": {
+            "central_m3": 537917900000.0,
+            "published_lower_m3": 103855700000.0,
+            "published_upper_m3": 1187494000000.0,
+            "closest_cone_population_m3": 624757498856.9957
+          },
+          "Ar_2p7": {
+            "central_m3": 533483800000.0,
+            "published_lower_m3": 101442900000.0,
+            "published_upper_m3": 1232758000000.0,
+            "closest_cone_population_m3": 392567235943.7149
+          },
+          "Ar_2p6": {
+            "central_m3": 448075300000.0,
+            "published_lower_m3": 89185190000.0,
+            "published_upper_m3": 1019750000000.0,
+            "closest_cone_population_m3": 608917127674.9569
+          },
+          "Ar_2p1": {
+            "central_m3": 2161007000000.0,
+            "published_lower_m3": 450234900000.0,
+            "published_upper_m3": 4993588000000.0,
+            "closest_cone_population_m3": 1590189889261.939
+          }
+        },
+        "unmodeled_levels": [
+          "Ar_2p2",
+          "Ar_2p3",
+          "Ar_2p4",
+          "Ar_2p5"
+        ]
+      },
+      {
+        "pressure_torr": 1.0,
+        "voltage_pp_V": 150,
+        "interval_expansion_factor": 1.0,
+        "central_expansion_factor_after_digitization": 1.2284251741535988,
+        "levels": {
+          "Ar_2p10": {
+            "central_m3": 2560579000000.0,
+            "published_lower_m3": 509659300000.0,
+            "published_upper_m3": 5652669000000.0,
+            "closest_cone_population_m3": 1961256721914.864
+          },
+          "Ar_2p9": {
+            "central_m3": 863709900000.0,
+            "published_lower_m3": 174551400000.0,
+            "published_upper_m3": 1935963000000.0,
+            "closest_cone_population_m3": 1127643009371.4338
+          },
+          "Ar_2p8": {
+            "central_m3": 1067419000000.0,
+            "published_lower_m3": 202971800000.0,
+            "published_upper_m3": 2392567000000.0,
+            "closest_cone_population_m3": 1393601686649.8955
+          },
+          "Ar_2p7": {
+            "central_m3": 1142376000000.0,
+            "published_lower_m3": 217224900000.0,
+            "published_upper_m3": 2639768000000.0,
+            "closest_cone_population_m3": 874994526221.5479
+          },
+          "Ar_2p6": {
+            "central_m3": 1067419000000.0,
+            "published_lower_m3": 209248900000.0,
+            "published_upper_m3": 2392567000000.0,
+            "closest_cone_population_m3": 1393601686646.7168
+          },
+          "Ar_2p1": {
+            "central_m3": 3738964000000.0,
+            "published_lower_m3": 803085700000.0,
+            "published_upper_m3": 8380702000000.0,
+            "closest_cone_population_m3": 3116288851905.9097
+          }
+        },
+        "unmodeled_levels": [
+          "Ar_2p2",
+          "Ar_2p3",
+          "Ar_2p4",
+          "Ar_2p5"
+        ]
+      },
+      {
+        "pressure_torr": 1.0,
+        "voltage_pp_V": 300,
+        "interval_expansion_factor": 1.0,
+        "central_expansion_factor_after_digitization": 1.1922923018525127,
+        "levels": {
+          "Ar_2p10": {
+            "central_m3": 4363346000000.0,
+            "published_lower_m3": 855357600000.0,
+            "published_upper_m3": 9780223000000.0,
+            "closest_cone_population_m3": 3443355687385.474
+          },
+          "Ar_2p9": {
+            "central_m3": 1740206000000.0,
+            "published_lower_m3": 351686900000.0,
+            "published_upper_m3": 3900585000000.0,
+            "closest_cone_population_m3": 2205151479734.043
+          },
+          "Ar_2p8": {
+            "central_m3": 1846844000000.0,
+            "published_lower_m3": 351180900000.0,
+            "published_upper_m3": 4267632000000.0,
+            "closest_cone_population_m3": 2340280851481.199
+          },
+          "Ar_2p7": {
+            "central_m3": 2068929000000.0,
+            "published_lower_m3": 387464900000.0,
+            "published_upper_m3": 4708564000000.0,
+            "closest_cone_population_m3": 1632705368528.6946
+          },
+          "Ar_2p6": {
+            "central_m3": 1962842000000.0,
+            "published_lower_m3": 373238000000.0,
+            "published_upper_m3": 4399613000000.0,
+            "closest_cone_population_m3": 2420389004891.3516
+          },
+          "Ar_2p1": {
+            "central_m3": 6086835000000.0,
+            "published_lower_m3": 1268162000000.0,
+            "published_upper_m3": 13643340000000.0,
+            "closest_cone_population_m3": 5378679010724.966
+          }
+        },
+        "unmodeled_levels": [
+          "Ar_2p2",
+          "Ar_2p3",
+          "Ar_2p4",
+          "Ar_2p5"
+        ]
+      },
+      {
+        "pressure_torr": 5.0,
+        "voltage_pp_V": 150,
+        "interval_expansion_factor": 1.0,
+        "central_expansion_factor_after_digitization": 1.8182776193286063,
+        "levels": {
+          "Ar_2p10": {
+            "central_m3": 5916908000000.0,
+            "published_lower_m3": 1159906000000.0,
+            "published_upper_m3": 13262450000000.0,
+            "closest_cone_population_m3": 3061819587284.163
+          },
+          "Ar_2p9": {
+            "central_m3": 1136097000000.0,
+            "published_lower_m3": 229599600000.0,
+            "published_upper_m3": 2546505000000.0,
+            "closest_cone_population_m3": 2195485800663.5793
+          },
+          "Ar_2p8": {
+            "central_m3": 1846844000000.0,
+            "published_lower_m3": 340646000000.0,
+            "published_upper_m3": 4139610000000.0,
+            "closest_cone_population_m3": 1709216892285.8362
+          },
+          "Ar_2p7": {
+            "central_m3": 2763166000000.0,
+            "published_lower_m3": 541670300000.0,
+            "published_upper_m3": 6385039000000.0,
+            "closest_cone_population_m3": 1429854204547.1812
+          },
+          "Ar_2p6": {
+            "central_m3": 3099546000000.0,
+            "published_lower_m3": 589384300000.0,
+            "published_upper_m3": 6947477000000.0,
+            "closest_cone_population_m3": 1603920604222.6125
+          },
+          "Ar_2p1": {
+            "central_m3": 1642890000000.0,
+            "published_lower_m3": 342287900000.0,
+            "published_upper_m3": 3682456000000.0,
+            "closest_cone_population_m3": 3174853614658.077
+          }
+        },
+        "unmodeled_levels": [
+          "Ar_2p2",
+          "Ar_2p3",
+          "Ar_2p4",
+          "Ar_2p5"
+        ]
+      },
+      {
+        "pressure_torr": 5.0,
+        "voltage_pp_V": 300,
+        "interval_expansion_factor": 1.0,
+        "central_expansion_factor_after_digitization": 1.9423481009649313,
+        "levels": {
+          "Ar_2p10": {
+            "central_m3": 14980760000000.0,
+            "published_lower_m3": 2892333000000.0,
+            "published_upper_m3": 34093910000000.0,
+            "closest_cone_population_m3": 7256910295091.463
+          },
+          "Ar_2p9": {
+            "central_m3": 3400995000000.0,
+            "published_lower_m3": 687324000000.0,
+            "published_upper_m3": 7623161000000.0,
+            "closest_cone_population_m3": 7020823984918.251
+          },
+          "Ar_2p8": {
+            "central_m3": 5528672000000.0,
+            "published_lower_m3": 1051287000000.0,
+            "published_upper_m3": 12392240000000.0,
+            "closest_cone_population_m3": 2678173654406.101
+          },
+          "Ar_2p7": {
+            "central_m3": 7549443000000.0,
+            "published_lower_m3": 1392477000000.0,
+            "published_upper_m3": 16921700000000.0,
+            "closest_cone_population_m3": 3657066172137.049
+          },
+          "Ar_2p6": {
+            "central_m3": 7272244000000.0,
+            "published_lower_m3": 1382830000000.0,
+            "published_upper_m3": 15811390000000.0,
+            "closest_cone_population_m3": 4015835092707.4126
+          },
+          "Ar_2p1": {
+            "central_m3": 3518004000000.0,
+            "published_lower_m3": 710970900000.0,
+            "published_upper_m3": 7885430000000.0,
+            "closest_cone_population_m3": 7262370824491.168
+          }
+        },
+        "unmodeled_levels": [
+          "Ar_2p2",
+          "Ar_2p3",
+          "Ar_2p4",
+          "Ar_2p5"
+        ]
+      }
+    ]
   }
 }

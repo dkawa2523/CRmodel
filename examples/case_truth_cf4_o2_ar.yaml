@@ -5,7 +5,6 @@ eedf:
     - {te_eV: 2.6}
     - {te_eV: 2.2}
     - {te_eV: 1.8}
-emission_mode: empirical
 
 gas_mixture:
   total_pressure_Pa: 5.0
@@ -96,20 +95,22 @@ transitions: []
 
 bands:
   - id: CF_202
-    kind: effective_excitation_band
+    kind: electron_impact_photon_band
     source_density_key: CF
     cross_section_file: data/cross_sections/CF_eff_202.csv
     center_nm: 202.4
     fwhm_nm: 6.0
-    amplitude_scale: 1.0e-6
+    photon_yield: 1.0
+    branching_ratio: 1.0
     profile_kind: gaussian
   - id: CF2_252
-    kind: effective_excitation_band
+    kind: electron_impact_photon_band
     source_density_key: CF2
     cross_section_file: data/cross_sections/CF2_eff_252.csv
     center_nm: 251.9
     fwhm_nm: 8.0
-    amplitude_scale: 1.0e-6
+    photon_yield: 1.0
+    branching_ratio: 1.0
     profile_kind: gaussian
 
 instruments:

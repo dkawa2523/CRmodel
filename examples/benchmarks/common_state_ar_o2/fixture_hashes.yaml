@@ -1,0 +1,11 @@
+files:
+- file: measurements/ar750.csv
+  sha256: 3ca350ce7057a0f6f5688d827269846c63de5ca7f065b0a37ef63970e899a0ce
+- file: measurements/ar763.csv
+  sha256: 68ace1daf51ed43fc48edd76ff1cc31dd117a6bb0a68ffdb95535ab040d49c3d
+- file: measurements/ar800.csv
+  sha256: f6a1dd8a0279587c243ee9f5bcdaecffc59aac58c6085a1bc4170c928fe9cda0
+- file: measurements/ar922.csv
+  sha256: ecd38a72134719c931c0cba861e48bb70426a21cbd0b3351584333e35629a077
+- file: measurements/o777.csv
+  sha256: 383d45b83e0a2304658b41bad7718a8d2ce1e5a3ddb7e1eb1879f6428443b999

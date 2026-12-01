@@ -22,37 +22,24 @@ class LSFPlugin(PluginBase):
     has_long_wings = False
 
     @abstractmethod
-    def kernel(self, spec: Mapping[str, Any], dx_nm: float) -> np.ndarray:
-        """Return an odd-length, nonnegative discrete redistribution kernel with unit sum."""
+    def padding_radius_nm(self, spec: Mapping[str, Any], dx_nm: float) -> float:
+        """Return the source padding needed around the detector coverage."""
         raise NotImplementedError
 
-    def padding_radius_nm(self, spec: Mapping[str, Any], dx_nm: float) -> float:
-        return 0.5 * (prepare_lsf_kernel(self, spec, dx_nm).size - 1) * dx_nm
-
+    @abstractmethod
     def prepare(
         self, spec: Mapping[str, Any], source: np.ndarray, target: np.ndarray, shift_nm: float,
     ) -> PreparedLSF:
-        dx_nm = float(target[1] - target[0])
-        kernel = prepare_lsf_kernel(self, spec, dx_nm)
-        kernel.flags.writeable = False
-        return CompactConvolution(kernel, target, shift_nm)
+        """Prepare the physical wavelength redistribution used for prediction."""
+        raise NotImplementedError
 
 
-def gaussian_kernel(dx_nm: float, fwhm_nm: float, half_width_sigma: float = 5.0) -> np.ndarray:
+def gaussian_kernel(dx_nm: float, fwhm_nm: float) -> np.ndarray:
     sigma = max(fwhm_nm / 2.35482004503, 1.0e-12)
-    half = max(3, math.ceil(half_width_sigma * sigma / max(dx_nm, 1.0e-12)))
+    half = max(3, math.ceil(5.0 * sigma / max(dx_nm, 1.0e-12)))
     x = np.arange(-half, half + 1, dtype=float) * dx_nm
     k = np.exp(-0.5 * (x / sigma) ** 2)
     return k / np.sum(k)
-
-
-def voigt_kernel(dx_nm: float, fwhm_g_nm: float, fwhm_l_nm: float, half_width_sigma: float = 10.0) -> np.ndarray:
-    """Return a finite standalone kernel; the instrument applies the full Voigt profile."""
-    sigma = max(fwhm_g_nm / 2.35482004503, 1.0e-12)
-    gamma = max(fwhm_l_nm / 2.0, 1.0e-12)
-    half = max(5, math.ceil(half_width_sigma * max(sigma, gamma) / max(dx_nm, 1.0e-12)))
-    weights = voigt_profile(np.arange(-half, half + 1) * dx_nm, sigma, gamma)
-    return weights / np.sum(weights)
 
 
 @dataclass(frozen=True)
@@ -110,8 +97,15 @@ class _GaussianLSF(LSFPlugin):
         "additionalProperties": False,
     }
 
-    def kernel(self, spec: Mapping[str, Any], dx_nm: float) -> np.ndarray:
-        return gaussian_kernel(dx_nm, float(spec["fwhm_nm"]))
+    def padding_radius_nm(self, spec: Mapping[str, Any], dx_nm: float) -> float:
+        return 0.5 * (gaussian_kernel(dx_nm, float(spec["fwhm_nm"])).size - 1) * dx_nm
+
+    def prepare(
+        self, spec: Mapping[str, Any], source: np.ndarray, target: np.ndarray, shift_nm: float,
+    ) -> CompactConvolution:
+        kernel = gaussian_kernel(float(target[1] - target[0]), float(spec["fwhm_nm"]))
+        kernel.flags.writeable = False
+        return CompactConvolution(kernel, target, shift_nm)
 
 
 class _VoigtLSF(LSFPlugin):
@@ -128,9 +122,6 @@ class _VoigtLSF(LSFPlugin):
         },
         "additionalProperties": False,
     }
-
-    def kernel(self, spec: Mapping[str, Any], dx_nm: float) -> np.ndarray:
-        return voigt_kernel(dx_nm, float(spec["fwhm_g_nm"]), float(spec["fwhm_l_nm"]))
 
     def padding_radius_nm(self, spec: Mapping[str, Any], dx_nm: float) -> float:
         # The convolution includes every modeled source block at its actual offset.
@@ -166,17 +157,6 @@ def normalize_lsf_config(inst_cfg: Mapping[str, Any]) -> Dict[str, Any]:
     if lsf["kind"] == "gaussian":
         lsf.setdefault("fwhm_nm", 0.5)
     return lsf
-
-
-def prepare_lsf_kernel(
-    plugin: LSFPlugin, spec: Mapping[str, Any], dx_nm: float,
-) -> np.ndarray:
-    kern = np.array(plugin.kernel(spec, dx_nm), dtype=float, copy=True)
-    if kern.ndim != 1 or kern.size % 2 != 1 or not np.all(np.isfinite(kern) & (kern >= 0.0)):
-        raise ValueError(f"LSF '{plugin.kind}' must provide a finite, non-negative, odd-length kernel.")
-    if not np.isclose(np.sum(kern), 1.0, rtol=1.0e-7, atol=0.0):
-        raise ValueError(f"LSF '{plugin.kind}' kernel must sum to one.")
-    return kern
 
 
 def convolve_lsf(intensity: np.ndarray, kernel: np.ndarray) -> np.ndarray:

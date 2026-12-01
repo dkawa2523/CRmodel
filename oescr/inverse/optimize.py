@@ -6,9 +6,9 @@ from pathlib import Path
 from typing import Any, Dict
 
 import numpy as np
-from scipy.optimize import differential_evolution, least_squares
+from scipy.optimize import differential_evolution
 
-from ..forward.model import OESCRModel, RuntimeSpectrumModel, Spectra, ZoneState
+from ..forward.model import OESCRModel, Spectra, ZoneState
 from ..forward.reporting import forward_diagnostics_payload
 from ..io.normalize import normalize_inverse_config
 from ..io.schema import validate_document
@@ -23,6 +23,7 @@ from .identifiability import (
     residual_jacobian,
 )
 from .laplace import summarize_laplace
+from .least_squares import fit_bounded_residual
 from .measurements import load_canonical_measurements
 from .objectives import (
     _compile_objective_plan,
@@ -111,8 +112,6 @@ class InverseSolver:
             self._case_cfg, self._windows, self.model.emission_kernel_inventory(),
             parameters=self._inv_cfg["parameters"],
         )
-        runtime_only = self.model.supports_runtime_parameter_paths(self._fitted_paths)
-        self._residual_model = self.model.runtime_spectrum_model() if runtime_only else self.model
         self._objective_plan = _compile_objective_plan(
             instrument_cfgs,
             self.measurements,
@@ -151,13 +150,13 @@ class InverseSolver:
     ) -> tuple[np.ndarray, Dict[str, Any]]:
         cfg = self._case_at(x)
         return self._evaluate(
-            self._residual_model, cfg,
+            self.model, cfg,
             include_constraints=include_constraints, collect_spectral_fits=False,
         )
 
     def _evaluate(
         self,
-        model: OESCRModel | RuntimeSpectrumModel,
+        model: OESCRModel,
         cfg: Dict[str, Any],
         *,
         include_constraints: bool,
@@ -274,14 +273,13 @@ class InverseSolver:
                 workers=1,
             ).x
 
-        lsq = least_squares(
+        x_opt, lsq = fit_bounded_residual(
             self._objective_residual,
             current,
-            bounds=(lb, ub),
-            x_scale="jac",
+            lb,
+            ub,
             max_nfev=int(fit_cfg["local"]["max_nfev"]),
         )
-        x_opt = lsq.x
 
         case_opt = self._case_at(x_opt)
         final_prediction = self.model.predict_state(case_opt, audit=audit)
@@ -343,13 +341,13 @@ class InverseSolver:
             )
 
         prediction = linearize_profiled_spectrum(
-            self._objective_plan, self._residual_model.predict_spectra(self._case_at(point)),
+            self._objective_plan, self.model.predict_spectra(self._case_at(point)),
             include_gain_prior=include_constraints,
         )
 
         def signal(x: np.ndarray) -> np.ndarray:
             cfg = self._case_at(x)
-            values = prediction(self._residual_model.predict_spectra(cfg))
+            values = prediction(self.model.predict_spectra(cfg))
             return self._append_state_terms(values, cfg, include_constraints=include_constraints)
 
         return residual_jacobian(signal, point, lower, upper)

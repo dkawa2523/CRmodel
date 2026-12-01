@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from math import isfinite, prod
+from math import fsum, isfinite, prod
 from typing import Any, Dict, Iterable, Mapping, Sequence
 
 import numpy as np
@@ -13,7 +13,6 @@ from .rates import (
     REACTION_RATE_PLUGINS,
     RateCalculator,
     ReactionRatePlugin,
-    reaction_rate_from_spec,
     resolve_reaction_rate_spec,
 )
 
@@ -333,11 +332,8 @@ def assemble_reaction_process(
     collider_values = [require_external_density(external_densities, name, process.id) for name in collider_names]
     collider_densities = dict(zip(collider_names, collider_values, strict=True))
     if process.rate_spec is not None:
-        coefficient = (
-            process.rate_plugin.rate(rate_calculator, process.rate_spec, eedf_pdf)
-            if process.rate_plugin is not None
-            else reaction_rate_from_spec(rate_calculator, process.rate_spec, eedf_pdf, validate=False)
-        )
+        assert process.rate_plugin is not None
+        coefficient = process.rate_plugin.rate(rate_calculator, process.rate_spec, eedf_pdf)
     else:
         assert process.coefficient is not None
         coefficient = process.coefficient
@@ -422,16 +418,43 @@ def require_steady_state_sink_paths(
 def require_steady_state_particle_balance(
     contributions: Iterable[CRProcessContribution], populations_m3: np.ndarray,
 ) -> None:
-    """Check external source and loss before rounding in the assembled diagonal."""
-    inflow = 0.0
-    outflow = 0.0
-    for process in contributions:
+    """Check external balance separately for each connected solved-state component.
+
+    Frequencies are retained before rounding into the assembled diagonal. A
+    large independent source must not mask an inaccurate, weaker component.
+    Prescribed external populations do not connect solved-state components.
+    """
+    processes = tuple(contributions)
+    parents = list(range(len(populations_m3)))
+
+    def component(index: int) -> int:
+        while parents[index] != index:
+            parents[index] = parents[parents[index]]
+            index = parents[index]
+        return index
+
+    for process in processes:
+        source, target = process.source_index, process.target_index
+        if source is not None and target is not None and process.effective_frequency_s_1 > 0.0:
+            parents[component(target)] = component(source)
+
+    flows: dict[int, tuple[list[float], list[float]]] = {}
+    for process in processes:
         if process.source_index is None:
-            inflow += process.external_source_rate_m3_s
+            assert process.target_index is not None
+            inflows, _ = flows.setdefault(component(process.target_index), ([], []))
+            inflows.append(process.external_source_rate_m3_s)
         elif process.target_index is None:
-            outflow += process.effective_frequency_s_1 * float(populations_m3[process.source_index])
-    if not (isfinite(inflow) and isfinite(outflow)) or abs(inflow - outflow) > 1.0e-8 * max(inflow, outflow):
-        raise ValueError("CR steady-state solution could not conserve the external particle balance.")
+            _, outflows = flows.setdefault(component(process.source_index), ([], []))
+            outflows.append(process.effective_frequency_s_1 * float(populations_m3[process.source_index]))
+
+    for inflows, outflows in flows.values():
+        try:
+            inflow, outflow = fsum(inflows), fsum(outflows)
+        except OverflowError as exc:
+            raise ValueError("CR steady-state solution could not conserve the external particle balance.") from exc
+        if not (isfinite(inflow) and isfinite(outflow)) or abs(inflow - outflow) > 1.0e-8 * max(inflow, outflow):
+            raise ValueError("CR steady-state solution could not conserve the external particle balance.")
 
 
 def build_state_balances(

@@ -6,8 +6,8 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 import numpy as np
-from scipy.optimize import least_squares
 
+from .least_squares import fit_bounded_residual
 from .params import ParameterSet
 
 ResidualFunction = Callable[[np.ndarray], np.ndarray]
@@ -32,12 +32,11 @@ def _minimize(
             "success": True,
             "measurement_sum_squares": float(vector @ vector),
         }
-    result = least_squares(
-        checked, np.clip(start, lower, upper), bounds=(lower, upper),
-        x_scale="jac", max_nfev=max_nfev,
+    point, result = fit_bounded_residual(
+        checked, np.clip(start, lower, upper), lower, upper, max_nfev=max_nfev,
     )
     vector = result.fun
-    return result.x, {
+    return point, {
         "success": bool(result.success),
         "message": str(result.message),
         "nfev": int(result.nfev),

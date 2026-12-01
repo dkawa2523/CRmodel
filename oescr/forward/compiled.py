@@ -8,7 +8,7 @@ sections produce a new compiled case.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -21,13 +21,11 @@ from ..data.cross_section_db import CrossSectionLibrary
 from ..data.emission_kernels import compile_emission_kernel_inventory
 from ..instrument.spec import InstrumentSpec
 from ..io.normalize import normalize_composed_case_config
-from ..io.pathmap import path_tokens
 from ..io.schema import validate_document
 from ..io.species_packs import compose_species_packs
 from ..io.validators import prepare_case_physics
 from ..io.yaml_loader import load_yaml, resolve_path
 from ..physics.bands import (
-    PHYSICAL_EMISSION_BASIS,
     BandEmissionPlugin,
     compile_band_profiles,
     load_tabulated_band_profiles,
@@ -70,32 +68,11 @@ def _load_instruments(cfg: Dict[str, Any]) -> list[InstrumentSpec]:
     return out
 
 
-def _validate_emission_calibration_basis(
-    component_bases: Dict[str, str], instrument_cfgs: List[Dict[str, Any]],
-) -> None:
-    """Require radiant-power emitters before converting chord radiance units."""
-
-    incompatible = [
-        f"{component} ({basis})" for component, basis in component_bases.items()
-        if basis != PHYSICAL_EMISSION_BASIS
-    ]
-    if not incompatible:
-        return
-    for instrument in instrument_cfgs:
-        calibration = instrument.get("calibration")
-        if calibration is not None:
-            raise ValueError(
-                f"Instrument '{instrument['id']}' calibration.input_basis='{calibration['input_basis']}' "
-                f"is incompatible with emission components: {', '.join(incompatible)}. "
-                "Use physical emission or an instrument without dimensional calibration."
-            )
-
-
 def build_fine_wavelength_grid(
     cfg: Dict[str, Any],
     instrument_configs: Sequence[Dict[str, Any] | InstrumentSpec],
     *,
-    tabulated_profiles: Dict[str, Dict[str, np.ndarray]] | None = None,
+    tabulated_profiles: Dict[str, Dict[str, np.ndarray]],
 ) -> np.ndarray:
     """Build a shared grid that resolves detector bins, LSFs, and atomic lines.
 
@@ -111,9 +88,7 @@ def build_fine_wavelength_grid(
     for instrument in instruments:
         grid = instrument.wavelength_grid_nm
         coverages.append((float(grid[0]), float(grid[-1])))
-        step_candidates.append(float(np.min(np.diff(grid))) / 8.0)
-
-        step_candidates.extend(width / 8.0 for width in instrument.lsf_widths_nm)
+        step_candidates.append(instrument.sampling_step_nm)
 
     transition_fwhms: List[float] = []
     for transition in cfg.get("transitions", []):
@@ -123,7 +98,7 @@ def build_fine_wavelength_grid(
     for band in cfg.get("bands", []):
         if str(band.get("profile_kind", "gaussian")) == "gaussian":
             step_candidates.append(float(band.get("fwhm_nm", 5.0)) / 6.0)
-    native_profiles = load_tabulated_band_profiles(cfg) if tabulated_profiles is None else tabulated_profiles
+    native_profiles = tabulated_profiles
     for native in native_profiles.values():
         step_candidates.append(float(np.min(np.diff(native["wavelength_nm"]))) / 6.0)
 
@@ -155,16 +130,6 @@ def build_fine_wavelength_grid(
             wavelength = native["wavelength_nm"]
             # Keep the boundary cell of each tabulated contour away from a grid gap.
             coverages.append((float(wavelength[0]) - 2.0 * dx, float(wavelength[-1]) + 2.0 * dx))
-
-    # At one fifth of the padding, a Gaussian centered at the edge of an
-    # instrument coverage is already below 1e-30 at the padded boundary.
-    # Wider atomic profiles and bands can have non-negligible emission between
-    # instrument settings, so retain a continuous source axis for those cases.
-    broad_atomic_profile = any(fwhm >= 1.0 for fwhm in transition_fwhms)
-    if not long_wings and (cfg.get("bands") or broad_atomic_profile):
-        start = min(coverage[0] for coverage in coverages)
-        stop = max(coverage[1] for coverage in coverages)
-        return np.arange(start, stop + 0.5 * dx, dx)
 
     merged_coverages: List[tuple[float, float]] = []
     merge_padding = 2.0 * dx if long_wings else 0.0
@@ -199,7 +164,6 @@ class CompiledCase:
     band_profiles: Mapping[str, np.ndarray]
     _band_emitters: Mapping[str, BandEmissionPlugin]
     requires_electron_density: bool
-    emission_component_bases: Mapping[str, str]
     _species_pack_provenance: List[Dict[str, Any]]
     _emission_kernel_inventory: Dict[str, Any]
     observation_plan: ObservationPlan
@@ -234,14 +198,6 @@ class CompiledCase:
             and tabulated_eedf_grids(runtime_cfg) == self._tabulated_eedf_grids
         )
 
-    def supports_runtime_parameter_paths(self, paths: Iterable[str]) -> bool:
-        """Check whether numeric fit paths can use this compiled case repeatedly."""
-        return all(
-            tokens[0] in _RUNTIME_SECTIONS
-            and not (tokens[0] == "eedf" and self._tabulated_eedf_grids is not None)
-            for tokens in map(path_tokens, paths)
-        )
-
     def same_emission_inputs(self, other: CompiledCase) -> bool:
         return all(
             self._static_view.get(section) == other._static_view.get(section)
@@ -256,7 +212,6 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
     canonical = normalize_composed_case_config(composed)
     registry = StateRegistry(canonical)
     reaction_processes, band_emitters, requires_electron_density = prepare_case_physics(canonical)
-    emission_kernel_inventory = compile_emission_kernel_inventory(canonical)
 
     energy_eV = build_energy_grid(canonical)
     cross_sections = CrossSectionLibrary()
@@ -269,6 +224,7 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
             cross_sections.load(resolve_path(canonical, str(band_rate["cross_section_file"])))
         elif band_rate is None and "cross_section_file" in band:
             cross_sections.load(resolve_path(canonical, str(band["cross_section_file"])))
+    emission_kernel_inventory = compile_emission_kernel_inventory(canonical, cross_sections)
     tabulated_grids = tabulated_eedf_grids(canonical)
     zone_grids = tabulated_grids if tabulated_grids is not None else (None,) * int(canonical["geometry"]["n_shells"])
     solvers: dict[tuple[float, ...] | None, AtomicCRSolver] = {}
@@ -287,12 +243,6 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
             validate_plugins=False,
         )
     instruments = _load_instruments(canonical)
-    instrument_cfgs = [instrument.cfg for instrument in instruments]
-    component_bases = {
-        "atomic_lines": PHYSICAL_EMISSION_BASIS,
-        **{band_id: plugin.output_basis for band_id, plugin in band_emitters.items()},
-    }
-    _validate_emission_calibration_basis(component_bases, instrument_cfgs)
     native_band_profiles = load_tabulated_band_profiles(canonical)
     fine_wavelength_nm = build_fine_wavelength_grid(
         canonical, instruments, tabulated_profiles=native_band_profiles
@@ -318,7 +268,6 @@ def compile_case(cfg: Dict[str, Any]) -> CompiledCase:
         band_profiles=MappingProxyType(band_profiles),
         _band_emitters=band_emitters,
         requires_electron_density=requires_electron_density,
-        emission_component_bases=MappingProxyType(component_bases),
         _species_pack_provenance=species_pack_provenance,
         _emission_kernel_inventory=emission_kernel_inventory,
         observation_plan=observation_plan,

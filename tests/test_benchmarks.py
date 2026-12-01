@@ -9,9 +9,9 @@ from oescr.inverse.optimize import InverseSolver
 BENCH_ROOT = Path(__file__).resolve().parents[1] / "examples" / "benchmarks"
 
 
-def test_cl2_benchmark_computes_residuals_for_all_five_views() -> None:
-    case = BENCH_ROOT / "cl2_ar_icp_fuller2001"
-    solver = InverseSolver.from_yaml(case / "case_init.yaml", case / "inverse.yaml")
+def test_physical_mixed_gas_example_computes_residuals_for_all_five_views() -> None:
+    examples = BENCH_ROOT.parent
+    solver = InverseSolver.from_yaml(examples / "case_init_cf4_o2_ar.yaml", examples / "inverse_cf4_o2_ar.yaml")
 
     residual, result = solver.evaluate_case(solver.case_cfg)
 

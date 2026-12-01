@@ -9,7 +9,7 @@ from oescr.io.yaml_loader import save_yaml
 
 
 def test_fixed_benchmark_files_match_their_digests() -> None:
-    for name in ("nf3_ar_ccp_clean_2023", "cl2_ar_icp_fuller2001"):
+    for name in ("common_state_ar_o2", "common_state_ar_cl2"):
         assert fixture_mismatches(BENCHMARK_ROOT / name / "fixture_hashes.yaml") == []
 
 

@@ -1,420 +1,75 @@
-# Configuration Guide
+# Configuration guide
 
-## Normal workflow
+A project joins a physical case to the observations and comparison you want to run. Start with the question the data can answer. Choose which state quantities and coefficients you can supply independently, which to fit, and how the instrument observes the predicted light. Use the [quickstart](../README.md#最初の実行) to follow a maintained example from validation to saved results.
 
-A normal fit needs three kinds of input, with one project file as the entry
-point:
+## Prepare the physical case
 
-```text
-project.yaml                 # measurement-to-model fit request
-case.yaml                    # physical model, initial state, instrument response
-measurements/*.csv           # wavelength, intensity, and optional sigma
-```
+The case defines the calculation regions, electron energy distribution function (EEDF), electron and source densities, reaction and radiation data, and the geometry and instrument response. Choose the necessary inputs from the equations you use. For an electron-driven process, supply electron density explicitly. Include radiative branches that affect the solved populations, even when their wavelengths are outside the detector range. Use a photon yield and a defined rate for a molecular band. [Physical models](physics_models.md) · [Case fields](io_spec.md#case-yaml)
 
-Supply detector-pixel CSVs already prepared by the instrument or an external
-calibration tool. Record the native pixel centers in the instrument
-configuration and bind the files directly through `inverse.measurements`.
-Use `relative_shape` for relative data, with the supplied relative response
-and wavelength grid. The absolute mode requires a matching external absolute
-scale. Column mapping and provenance packaging are optional source tools.
+Set the EEDF kind once and supply one parameter mapping per geometry shell. A Maxwellian temperature in the first zone is `eedf.zones[0].te_eV`. A tabulated EEDF is a prescribed distribution. Fit a supported parametric family when you want OES to constrain a distribution coefficient, and interpret the result within that family. [EEDF parameterizations](physics_models.md#eedf-models)
 
-Configure throughput, wavelength shift, and the prediction basis for the
-supplied representation. For example, when an external tool has removed a
-wavelength-dependent throughput effect, use unity throughput in the prediction
-and retain any line broadening and bin integration present in the prepared data.
-When relative fitting estimates a gain or offset, those values are
-statistical nuisance terms for that fit. Device response coefficients come
-from the supplied model configuration.
+## Bind the observations
 
-For an ordinary relative fit, the project names the prepared CSV directly.
-The measurement `instrument_id` selects its response and native grid from the
-case. Add the `inverse.parameters` for the quantities to fit.
+Complete wavelength and intensity calibration, quality checks and uncertainty estimation externally. For each case instrument, specify the complete detector grid and the optical effects that remain in the prepared observations. For example, use unity throughput when the observed signal has already been corrected for that wavelength dependence. Retain the supplied line-spread function and detector-bin integration if those effects are present in the data. In a relative fit, profiled gain and offset are fitted corrections under the chosen objective. Keep the supplied instrument response in the case. [Detector wavelength axis](io_spec.md#detector-wavelength-axis)
+
+An inverse measurement binds one prepared CSV to one prediction. Give repeats distinct IDs and use the same prediction key when they observe the same modeled view. Use one project per modeled plasma state. Observations may use different instrument grids or views if they correspond to that state. For example, the following fragment belongs under a project's `inverse` mapping.
 
 ```yaml
-inverse:
-  inference_mode: relative_shape
-  measurements:
-    - instrument_id: uvvis
-      file: measurements/view_0.csv
+measurements:
+  - instrument_id: uvvis
+    id: view_0_first
+    prediction_key: chord_0
+    file: measurements/view_0_first.csv
+  - instrument_id: uvvis
+    id: view_0_repeat
+    prediction_key: chord_0
+    file: measurements/view_0_repeat.csv
 ```
 
-Use an inline inverse mapping for one project. To reuse a mapping or include a
-generated measurement fragment, put it in its own `inverse.yaml`. All
-measurements in one solver run constrain the same case state. The quickstart
-fits shared Te and ne from five generated spectra. [Quickstart project](../examples/project_quickstart_ar_o2.yaml)
+If an independent diagnostic provides the electron density for a model zone or a line integral over known path lengths, supply the processed measurement and its standard uncertainty in `electron_density_observations`. A path measurement constrains one weighted sum. The other observations and the adopted state representation determine whether individual zone densities are distinguishable. [Observation fields and units](io_spec.md#inverse-yaml)
 
-```bash
-oescr validate examples/project_quickstart_ar_o2.yaml
-oescr run examples/project_quickstart_ar_o2.yaml --out .local_outputs/quickstart
-```
+## Choose an inference mode
 
-## Advanced configuration and authoring features
+Choose the mode from the available signal scale and the quantity you need to infer. Supply the same wavelength-dependent response assumptions for measured and predicted features. Modes can share a physical case, while using different residuals and supplying different information about its parameters.
 
-### 1. YAML include
+| Mode | Comparison and required information | Interpretation |
+| --- | --- | --- |
+| `relative_shape` (default) | Selected detector-bin values with the supplied wavelength response. Gain and offset can account for relative scale and background. | Constrains the resolved spectral shape or spatial differences. A free gain can absorb an overall density scale. |
+| `ratio_diagnostic` | Explicit line or band area or peak pairs with known relative response at both wavelengths. | Constrains ratios under the supplied kinetics. Temperature or density support depends on how those ratios change with the fitted quantities. |
+| `actinometry` | The same ratio objective, plus independently justified excitation, branching, quenching and reference composition. | Supports the target quantity under the adopted kinetic assumptions and the known reference density. |
+| `calibrated_absolute` | Detector-bin values and externally established absolute response with matching basis, unit and calibration reference. Keep instrument scale and baseline fixed. | Can constrain an absolute density scale when the selected spectra also distinguish it from source densities and losses. Calibration and experimental accuracy need independent evidence. |
 
-Any YAML document loaded from a file can include one or more base files:
+In ratio modes set `fit.objective.ratio_pairs` using named numerator and denominator windows. Supply uncertainty appropriate for the objective. For absolute fits, use pointwise uncertainty or covariance to include a supplied nonzero shared calibration-scale error. The absolute mode prohibits fitted gain, baseline, throughput and calibration-scale paths. Wavelength shift is a separate alignment quantity and can be fitted when appropriate. [Calibration, uncertainty and ratio fields](io_spec.md) · [Two-band example](../examples/use_cases/two_band/README.md)
+
+## Select the wavelength range
+
+With `window_selection.mode: full_spectrum` or no window selection, a spectrum fit uses all valid matched pixels. A window registry can also define named comparisons. Use `window_union` with an inverse-owned registry to restrict the fit or hold out wavelengths for scoring.
 
 ```yaml
-include: case_truth.yaml
-
-eedf:
-  kind: te_maxwell
-  zones:
-    - {te_eV: 2.4}
-    - {te_eV: 2.1}
-    - {te_eV: 1.9}
+window_selection:
+  mode: window_union
+  registry: windows.yaml
 ```
 
-The included file is deep-merged first, then the local file overrides only what changed.
+In `window_union`, eligible `physical` windows with role `fit` select the pixels used by the spectrum objective and any profiled gain or offset. Ratio modes use the declared pairs of eligible fit windows. Score windows must be separate from the fit intervals. A transition binding identifies the modeled source of the feature, and evidence status describes the data supporting that assignment. [Window fields and bin selection](io_spec.md#window-selection)
 
-An inverse mapping written directly inside `project.yaml` stays deliberately
-simple and is not loaded as a second YAML document, so it cannot itself use
-`include`. Use an external `inverse.yaml` when composing a generated fragment;
-this keeps file loading in the existing YAML-loader boundary rather than adding
-a second inline-include mechanism.
+See the [Ar/Cl₂ window registry](../examples/benchmarks/common_state_ar_cl2/windows.yaml) for distinct fit and score windows. A held-out line branching from a fitted upper state checks a prediction, with shared population dependence. An independently excited feature can test a different part of the model. [Common-state benchmark](common_state_benchmark.md)
 
-### 2. Path rebasing
+## Choose fitted parameters and checks
 
-If an included YAML fragment contains relative file paths such as:
-
-- `cross_section_file`
-- `profile_file`
-- `registry` (for `inverse.window_selection`)
-- `wavelength_grid_file`
-- `yaml_file`
-- `file`
-- `files`
-- `files_glob`
-
-those references keep the included fragment as their source directory when
-rebased into the including document. A glob therefore searches the same files
-before and after inclusion. Plain scientific notation such as `1e16` is numeric;
-quoted values such as `id: "001"` remain strings, including leading zeros.
-
-### 3. `${THIS_DIR}` expansion
-
-Use `${THIS_DIR}` inside YAML strings when an absolute path rooted at the current YAML location is useful.
-
-### 4. EEDF model selection
-
-Set the EEDF model and its zone parameters together.
-
-```yaml
-eedf:
-  kind: te_maxwell
-  zones:
-    - {te_eV: 2.4}
-    - {te_eV: 2.1}
-    - {te_eV: 1.9}
-```
-
-Provide one zone mapping per geometry shell. Zone mappings contain parameters
-for the chosen `kind`. To fit temperature, use the zone parameter path, for
-example `eedf.zones[0].te_eV`. [EEDF plugins](plugin_interfaces.md#eedf-plugins)
-
-### 5. Compact parameter groups
-
-Instead of writing one inverse parameter per shell, use `parameter_groups`:
+Set `parameters` to existing numeric case paths with finite bounds and a coordinate scale. Values outside the selected paths stay as configured or are derived by the case equations. Use `role: nuisance` for an explicit fitted coefficient whose measurement-space directions should be accounted for when reporting target sensitivity. Use `parameter_groups` to expand an array into independently fitted elements.
 
 ```yaml
 parameter_groups:
   - name_prefix: ne
     path: plasma_state.ne_shells_m3
     scale: log
-    role: target
     bounds: [4.0e15, 3.0e16]
 ```
 
-Omit `indices` or set it to `all` for every shell; use an explicit list such as
-`indices: [0, 2]` to select shells. This expands internally to one parameter
-per selected shell. Every inverse parameter
-has `role: target` by default. Use `role: nuisance` only for an explicit fitted
-quantity whose measurement-space sensitivity must be projected out when
-reporting target identifiability; the parameter still participates normally in
-optimization.
+Every combination of fitted bounds must meet the applicable model conditions. For a bi-Maxwellian, the maximum allowed cold temperature can be at most the minimum allowed hot temperature. For a threshold rate model, the maximum threshold can be at most the minimum peak energy. Include fixed case values when checking these inequalities. Keep gas fractions, measured detector grid and numerical discretization fixed during a fit. Evaluate numerical refinement in separate runs. [Inverse fields](io_spec.md#inverse-yaml) · [Numerical methods](numerics_and_inverse.md)
 
-Parameter bounds define independent continuous ranges for both local and global
-optimization. Every combination must satisfy the model's input conditions.
-For `te_bimaxwell`, the largest allowed `Tc_eV` must be at most the smallest
-allowed `Th_eV` in the same zone, using the case value when a temperature is
-fixed. For `threshold_model` rates, the largest allowed `threshold_eV` must be
-at most the smallest allowed `epeak_eV`. Gas mixture fractions and discrete
-grid counts stay fixed in the case.
-
-For a focused nonlinear check after the fit, explicitly select at most two
-target parameters under `fit.profile`:
-
-```yaml
-fit:
-  profile:
-    max_nfev: 80
-    parameters:
-      - name: electron_temperature_eV
-        range: [1.5, 7.0]       # physical units, inside fitted bounds
-        points: 11
-      - name: electron_density_m3
-        range: [5.0e15, 6.0e16]
-        points: 11
-```
-
-Use finite ranges inside the fitted bounds, with positive bounds for log
-parameters and 5–21 requested points. Each target gets its own conditional
-profile from the measurement residual. [Profile output](io_spec.md#inverse-outputs)
-
-An ordinary fit reports per-target local measurement support. Use `--audit`
-or `fit(audit=True)` for detailed sensitivity, conditional curvature and the
-forward diagnostic at the fitted state. A `fit.profile.parameters` list
-requests profiles in that audit.
-
-### 6. Batch measurement loading with glob
-
-```yaml
-measurements:
-  - instrument_id: nf3_benchmark_uvvis
-    files_glob: measurements/chord_*.csv
-    prediction_key: chord_0  # every repeat observes the same forward view
-```
-
-This avoids repetitive measurement file lists for controlled repeats of one
-view. The single `prediction_key` is broadcast to all matching files. For a
-small number of distinct instruments/views, prefer the explicit file bindings
-shown in the quickstart: they remain correct if files are renamed or another
-file is added.  A glob is an advanced convenience whose sorted file order must
-have an explicit, reviewed mapping to forward prediction keys.
-
-### 7. Reusable species packs
-
-Use a species pack to add OESCR states, reactions, transitions, and bands
-without copying lists into every gas-mixture case:
-
-    species_packs:
-      - yaml_file: species/ar_reduced.yaml
-        namespace: ar
-
-The namespace is applied to local IDs and their internal references. Duplicate
-IDs are rejected; they are never silently overwritten. Paths inside a pack are
-resolved relative to the pack file. Species packs compose externally supplied
-densities and spectroscopy only; they do not solve global chemistry.
-
-A pack may declare auditable, pack-level source records under
-`metadata.source_artifacts`. Each named artifact contains `file` and `sha256`;
-the loader hashes the actual file before composing the pack and records the
-verified absolute path in forward provenance. An `emission_kernels` entry then
-groups one upper state, its population processes, all radiative transitions,
-the pathway meaning, evidence status, limitations, and per-process artifact
-hashes. This is the canonical distinction between a radiative branch count and
-an electron-state-sensitive excitation kernel; it does not add a global model.
-
-```yaml
-metadata:
-  source_artifacts:
-    atomic_branches:
-      file: ar_branch_query.yaml
-      sha256: <64 hexadecimal digits>
-emission_kernels:
-  - id: Ar_ground_2p10
-    upper_state: Ar_2p10
-    process_ids: [exc_Ar_ground_to_2p10]
-    transition_ids: [Ar_2p10_912, Ar_2p10_965]
-    pathway: direct_ground
-    evidence:
-      status: validation_candidate
-      reference: <dataset and version>
-      limitations: [Direct ground-state excitation only]
-      process_artifacts:
-        - {process_id: exc_Ar_ground_to_2p10, sha256: <64 hexadecimal digits>}
-```
-
-Put stable level and radiative data in a pack, but keep the excitation and
-quenching processes that define a particular reduced model in the case (or in
-a separate, explicitly selected process pack). For example, the packaged Ar
-2p1/2p6 atomic data are selected with:
-
-    species_packs:
-      - yaml_file: data/species_packs/ar_2p1_2p6_nist.yaml
-
-That pack owns both levels and all NIST-listed decay branches from them. A case
-chooses its own ground-state and metastable excitation cross sections. This
-boundary lets atomic data be corrected once without silently changing which
-collisional mechanisms a case claims to include.
-
-`examples/case_truth_cf4_o2_ar.yaml` composes that Ar pack with the namespaced
-O 777 nm reduced pack. The complete edit-point and no-implicit-override policy
-is in `docs/extension_workflow.md`.
-
-### 8. Inference modes
-
-The default inference mode is `relative_shape`.
-
-`relative_shape` and `calibrated_absolute` fit the
-measured spectrum over the selected wavelength range. `ratio_diagnostic` and
-`actinometry` fit the line or band ratios explicitly listed in
-`fit.objective.ratio_pairs`. At least one pair must contribute after applying
-detector coverage, QC and the measured signal threshold. Each pair declares
-`numerator` and `denominator` window names and may specify `name`, `metric`
-(`peak` or `area`), `min_relative_signal` and `weight`. Pair names must be
-unique. The default signal threshold is `0.02` times the largest measured
-feature of that metric among the declared pair windows. [Calculation scope](capability_matrix.md)
-
-Use `calibrated_absolute` when the supplied measurement and instrument
-response share an externally established absolute scale. The mode requires
-fixed gain and offset and applies the corresponding defaults. Every
-instrument used by these measurements must declare
-`calibration.kind`, `absolute`, `input_basis`, `output_unit`, and a calibration
-reference. A one-standard-deviation fractional scale error can be declared as
-`relative_standard_uncertainty`. The forward model applies one of three
-transforms to the predicted radiance:
-
-- spectral_radiance keeps W_m-2_sr-1_nm-1;
-- collected_spectral_power multiplies radiance by collection area, collection
-  solid angle, and viewing factor to produce W_nm-1;
-- photoelectron_spectrum additionally applies integration time, photon energy,
-  and quantum efficiency to produce photoelectron_nm-1.
-
-These dimensioned transforms require physical spectral-radiance emitters even
-when `absolute: false`. Empirical proxy bands use relative instrument output;
-selecting a calibration cannot give them physical units.
-
-Baseline values are interpreted in the selected prediction unit. Input
-checks confirm that the declared units and calibration reference agree.
-Calibration coefficients and experimental evidence come from the external
-measurement process. Results report local measurement support by target
-from the fitted Jacobian. Absolute fits require physical emitters.
-Actinometry uses the shared ratio objective with externally justified
-actinometer and target kinetics.
-
-`calibrated_absolute` also rejects fitted parameter paths that alter instrument
-gain, baseline, throughput, or calibration scale. Such a parameter would undo
-the fixed absolute-scale prerequisite even when all automatic inverse
-corrections were disabled. Wavelength shift remains a separate shape/alignment
-quantity and is not treated as an absolute-scale fit.
-
-The minimal runnable configurations in `examples/use_cases/two_band/` show all
-three modes with one shared physical case. The directory README lists the
-expected fitted values and the result fields that must be checked.
-
-In `calibrated_absolute` mode, every measurement CSV must include a
-`calibration_reference` comment. Declare `output_basis` and `output_unit` in
-the CSV comments or in the corresponding `inverse.measurements` entry. The
-declarations must agree with the compiled instrument response and with each
-other when both files supply them.
-
-Measurement CSV files may add a positive sigma column. When present, it weights
-the full-spectrum residual point by point. A measurement entry may instead
-declare covariance_file, or covariance_files aligned with files/files_glob.
-The matrix must be finite, symmetric, positive definite, and match the spectrum
-length; residuals are whitened by its Cholesky factor. Pointwise sigma and a
-covariance matrix are mutually exclusive.
-
-A ratio-mode measurement entry can whiten correlated log-ratios by naming
-each explicit pair in covariance order.
-
-    measurements:
-      - instrument_id: uvvis
-        file: measured.csv
-        feature_covariance:
-          names:
-            - ratio:Ar750_to_Ar763
-            - ratio:Ar811_to_Ar763
-          matrix:
-            - [0.0100, 0.0010]
-            - [0.0010, 0.0225]
-
-Ratio features must use an explicit name declared in `fit.objective.ratio_pairs`.
-The matrix describes covariance on the natural-log ratio scale and replaces
-the scalar weights for its listed pairs. The run rejects a covariance row
-whose pair has insufficient measured support.
-
-For `calibrated_absolute` runs, `relative_standard_uncertainty` describes a
-Gaussian-constrained multiplicative uncertainty supplied for each calibration
-group. The pixel objective profiles it analytically on the predicted optical
-signal, with the fixed baseline kept separate.
-It requires pointwise sigma or a measurement covariance. Window features
-use their own declared covariance. The exported spectrum uses nominal calibration.
-
-### 9. Physical and empirical emission modes
-
-The default is emission_mode: physical. It accepts atomic radiant-power lines
-and electron_impact_photon_band components, which share the same volume
-spectral-radiant-power basis. Cases using effective_excitation_band or
-effective_density_band must explicitly set emission_mode: empirical.
-
-A molecular-band-only case may use empty states and reactions arrays. The CR
-diagnostic then reports `system_size: 0`.
-
-### 10. Dimensioned reaction processes
-
-The canonical reactions list supports four linear reduced-CR process families:
-
-    reactions:
-      - id: excite_X
-        kind: electron_excitation
-        source_state: X
-        target_state: X_excited
-        cross_section_file: data/X_excitation.csv
-      - id: spontaneous_nonradiative_loss
-        kind: first_order
-        source_state: X_excited
-        coefficient_s-1: 2.0e3
-      - id: quench_by_Ar
-        kind: two_body
-        source_state: X_excited
-        colliders: [Ar]
-        coefficient_m3_s: 1.0e-16
-      - id: three_body_loss
-        kind: three_body
-        source_state: X_excited
-        colliders: [Ar, Ar]
-        coefficient_m6_s: 1.0e-42
-
-target_state is optional for an untracked sink. Electron excitation requires a
-target and exactly one rate source. First-, two-, and three-body processes use
-only the coefficient field matching their displayed unit. Collider count is
-fixed by kind, and collider densities must come from gas fractions, radicals,
-metastables, or enabled residual-gas inputs.
-
-When an excitation table starts at its physical threshold, declare the
-known-zero lower-energy domain in the CSV metadata instead of padding the table
-with artificial rows:
-
-```text
-# threshold_eV: 12.91
-# lower_extrapolation: zero_below_threshold
-energy_eV,sigma_m2
-12.91,0.0
-...
-```
-
-This contract is accepted only when `threshold_eV` equals the first tabulated
-energy and the first cross section is zero. The forward rate then remains zero
-below threshold, and coverage diagnostics count that analytically known region
-as evaluated coverage. Without the declaration, probability below the table is
-reported as uncovered data; probability above the last tabulated energy always
-remains uncovered. `probability_below_data` still reports the literal mass
-below the table, while `probability_below_threshold` identifies its known-zero
-part and `uncovered_probability` reports only the unsupported mass. This
-prevents a physical threshold from being mistaken for a missing low-energy
-measurement while keeping true extrapolation visible.
-
-### 11. Forward audit
-
-`oescr forward --audit` and Python `predict()` return the same spectra as
-ordinary prediction. The audit records zone EEDF, cross-section coverage,
-CR conditioning, populations, state balances and emitted lines and bands.
-The forward manifest links the diagnostic file. Compare grid refinements in
-separate runs using `energy_grid.n_points` or
-`numerics.wavelength_refinement_factor`, with the same detector bins.
-
-## Resolved inputs and fitted constraints
-
-`dump_resolved_config.py` rebases references for its output directory. The
-exported case and inverse can be passed directly to `oescr inverse`; they are
-executable inputs rather than a display-only snapshot.
-
-Every prior or regularizer must include at least one fitted parameter. Use
-`path` to smooth an array or ordered `paths` to smooth scalar fields across
-zones. For example, a second-order penalty across three EEDF zones uses the
-following configuration.
+Use a prior for justified information about a fitted quantity and use regularization when the state representation requires a stated smoothness assumption. Each constraint must contain a fitted parameter. A second-order penalty can span an ordered set of scalar paths, for example:
 
 ```yaml
 fit:
@@ -425,113 +80,29 @@ fit:
         weight: 0.05
 ```
 
-Constraints on fixed case values are rejected because they add a constant
-residual and cannot inform optimization.
+For a nonlinear check, request at most two target profiles under `fit.profile.parameters` and run with `--audit`. A profile follows the measurement residual as the requested target is varied and the other parameters are reoptimized. Compare the profiles and local measurement sensitivity before inferring precision. [Profile output](io_spec.md#inverse-outputs) · [Sensitivity and profiles](numerics_and_inverse.md#measurement-sensitivity)
 
-## External inverse files for reuse
+## Validate and run the project
 
-Inline `inverse` is the normal route.  When the same advanced inverse policy is
-intentionally reused, a project may reference a separate file instead:
-
-```yaml
-kind: oescr_project
-project:
-  name: shared_inverse_example
-case: case_init.yaml
-inverse: inverse.yaml
-outputs:
-  default_dir: runs/default
-```
-
-Run it with:
+Put the case reference and the inverse mapping in one project or reference a reusable inverse YAML. Forward-only projects use a case without an inverse mapping. Both CLI commands choose the inverse task if the project defines it and the forward task otherwise. Use `--task` to select an explicit task. For the maintained mixed-gas example:
 
 ```bash
-oescr run project.yaml --task inverse
+oescr validate examples/project_cf4_o2_ar.yaml --task inverse
+oescr run examples/project_cf4_o2_ar.yaml --task inverse --out .local_outputs/multigas
 ```
 
-Validate it with:
+Validation prepares the selected task. Execution evaluates whether the physical solve and observation comparison succeed at the candidate or final state. Check the saved manifest and use audit output when you need physical trace, Jacobian diagnostics or requested parameter profiles. [Results and exit status](io_spec.md#inverse-outputs) · [Scope of validation](scientific_validation.md)
+
+## Reuse settings and physical data
+
+Use an external YAML file when the same inverse mapping, instrument response or case base is shared. For example, the mixed-gas initialization uses `include: case_truth_cf4_o2_ar.yaml` and supplies starting values under the affected fields. Put inverse includes in a separate inverse YAML and reference that file from the project. [YAML loading](io_spec.md#core-input-files) · [Mixed-gas initialization](../examples/case_init_cf4_o2_ar.yaml)
+
+Keep model data that belongs together in a species pack. Move excitation, loss and radiation data as a set only where the chosen equations and evidence support them. The expansion rules and evidence metadata are specified in the [data extension workflow](extension_workflow.md).
+
+Use the source tool to export resolved inputs with references rebased to the
+output directory. The output case and inverse can be passed to the direct CLI:
 
 ```bash
-oescr validate project.yaml
+python scripts/dump_resolved_config.py examples/case_init_cf4_o2_ar.yaml examples/inverse_cf4_o2_ar.yaml --out .local_outputs/resolved_multigas
+oescr inverse .local_outputs/resolved_multigas/case_resolved.yaml .local_outputs/resolved_multigas/inverse_resolved.yaml --out .local_outputs/resolved_multigas_fit
 ```
-
-## Window roles and model coverage
-
-The inverse config, not case diagnostics, owns the wavelengths used by the
-objective. Select either all valid pixels or an explicit union:
-
-```yaml
-window_selection:
-  mode: window_union       # or full_spectrum
-  registry: windows.yaml
-```
-
-Use window policy when one measured spectrum contains both fitting and
-held-out wavelengths:
-
-```yaml
-windows:
-  - name: Ar_fit
-    kernel_id: Ar_ground_2p1
-    transition_id: Ar_2p1_750
-    center_nm: 750.4
-    half_width_nm: 0.8
-    analysis_role: fit
-    model_coverage: physical
-    evidence_status: literature_anchored
-  - name: O_held_out
-    kernel_id: O_ground_3p5P
-    transition_id: O_777
-    center_nm: 777.4
-    half_width_nm: 0.8
-    analysis_role: score
-    model_coverage: physical
-    evidence_status: validation_candidate
-```
-
-`analysis_role`, `model_coverage`, and `evidence_status` are separate axes.
-Only a `physical` + `fit` window enters the plasma-state objective. A `score`
-window is reserved for prediction checks. With `window_selection.mode: window_union`, the ordinary
-spectrum residual and fitted gain/offset use the union of physically covered
-fit windows. With `full_spectrum`, all valid measurement pixels are fitted and
-the registry supplies named comparisons. For ratio inference, `ratio_pairs`
-selects the ratios of eligible fit windows. Evidence metadata describes the
-input and does not change selection.
-When either `kernel_id` or `transition_id` is supplied, both are required. The
-loader checks that each selected transition belongs to the declared kernel and
-falls inside its window. Set `window_selection.names` to use a named subset of
-the registry. Every requested name must exist. A shared registry can include
-windows for other cases because case-specific links are checked after selection.
-Explicit fit and score intervals may not overlap, because that would leak held-out
-pixels into the fitted spectrum objective.
-
-A window must lie within the instrument's outer bin edges. Bins are selected
-by whether their centers lie within the window.
-Set `max_bin_nm` on the window when its line feature needs a maximum detector
-bin width. The check uses the native widths of the bins centered in that window.
-
-## Guidance on keeping YAML manageable
-
-- Put long state, reaction, and transition definitions in truth/base files.
-- Put inverse starting guesses in `case_init.yaml` as small overrides.
-- Put reused instrument response in separate `instrument.yaml` files. The
-  case-side reference `id` names the channel, overriding the file's default ID.
-- Add a separate `windows.yaml` only when the analysis excludes wavelengths or
-  reserves held-out score windows.
-- Use `parameter_groups` whenever a shell array is fitted elementwise.
-- Prefer explicit file-to-view bindings for a small measurement set. Use
-  `files_glob` only for a controlled batch with a reviewed prediction mapping.
-
-
-## Project validation
-
-Use the same project file for validation and execution. Validation checks the
-case and any inverse inputs referenced by the project.
-
-```bash
-oescr validate examples/project_cf4_o2_ar.yaml
-oescr run examples/project_cf4_o2_ar.yaml
-```
-
-Structural schemas and additional input checks are listed in the
-[input specification](io_spec.md#schema-files).

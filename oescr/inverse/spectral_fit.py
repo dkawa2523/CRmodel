@@ -22,12 +22,12 @@ class SpectralFit:
     predicted: np.ndarray
     sigma: np.ndarray | None
     used_for_fit: np.ndarray
-    pixel_status: np.ndarray | None = None
-    pixel_width_nm: np.ndarray | None = None
+    pixel_status: np.ndarray
+    pixel_width_nm: np.ndarray
+    detector_indices: np.ndarray
+    valid_pixels: np.ndarray
+    used_for_score: np.ndarray
     windows: list[dict[str, Any]] = field(default_factory=list)
-    detector_indices: np.ndarray | None = None
-    valid_pixels: np.ndarray | None = None
-    used_for_score: np.ndarray | None = None
     ratio_pairs_used: list[str] | None = None
 
     @property

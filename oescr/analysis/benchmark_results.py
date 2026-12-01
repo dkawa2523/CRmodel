@@ -91,8 +91,6 @@ def _score_spectra(
     for fit in spectral_fits:
         inst_id, observation_id = fit.instrument_id, fit.observation_id
         valid = fit.valid_pixels
-        if valid is None or fit.used_for_score is None or fit.pixel_width_nm is None:
-            raise ValueError("Benchmark analysis requires the bound detector pixels and their selection.")
         measured = fit.measured[valid]
         predicted = fit.predicted[valid]
         if not np.all(np.isfinite(predicted)):
@@ -304,10 +302,10 @@ def _ratio_rows(
     return out_rows
 
 
-def analyze_one(bench_dir: Path, result_dir_name: str, out_name: str, *, replay: bool = False) -> Path:
+def analyze_one(bench_dir: Path, result_directory: str | Path, out_name: str, *, replay: bool = False) -> Path:
     """Score saved fitted spectra by default; replay only when explicitly requested."""
     bench_dir = bench_dir.resolve()
-    result_dir = (bench_dir / "runs" / result_dir_name).resolve()
+    result_dir = Path(result_directory).resolve()
     out_dir = resolve_result_file(result_dir, out_name)
     result_path = result_dir / "result.yaml"
     result_summary = load_fit_result(result_path)

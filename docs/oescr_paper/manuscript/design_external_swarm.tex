@@ -35,18 +35,23 @@ BOLSIG+の2024年7月版では、Saveの\code{Run by run}形式を選ぶと、�
 \end{equation}
 で変換できる。$\varepsilon$は電子エネルギーのeV値、$[\varepsilon_-,\varepsilon_+]$は保持する出力範囲である。全域で規格化された$F_0$を全域積分すれば分母は1となる。有限範囲での規格化は、その範囲内での分布を定義する。外部出力の列名がEEDFでも、$F_0$か$f_E$かを単位と規格化で判別する。既にeV当たりの確率密度であれば、表の面積を揃えて使う。ビン当たりの確率を出力する場合は、ビン幅で割り、表への変換後も確率質量が保たれることを確かめる。電子密度は分布とは別に入力する。
 
-次は既存のAr六上準位ケースに対する最小の差し替え例である。\path{examples/benchmarks/ar_six_kernel_candidate/case_truth.yaml}を同じディレクトリに\code{case\_tabulated.yaml}として複製し、\code{eedf}欄全体を次のブロックに替える。値は取込の確認用に作った例である。
+次は既存の六上準位Arケースで、電子分布だけを差し替える確認例である。リポジトリのルートから見て \path{.local_outputs/tabulated.yaml} を次の内容で作成する。分布の数値は取込の確認用に与える。
+\begingroup\small
 \begin{verbatim}
+include: ../examples/benchmarks/ar_six_kernel_candidate/case_truth.yaml
 eedf:
   kind: eedf_tabulated
   zones:
     - energy_eV: [0.0, 4.0, 8.0, 20.0, 40.0, 60.0]
       fE: [0.0, 0.12, 0.08, 0.01, 0.001, 0.0]
 \end{verbatim}
-OESCRをインストールした環境で、変更後のケースと同じディレクトリから次のコマンドを実行する。
+\endgroup
+OESCRをインストールした環境で、リポジトリのルートから次を実行する。
+\begingroup\footnotesize
 \begin{verbatim}
-python -m oescr forward case_tabulated.yaml --audit --out out_tabulated
+oescr forward .local_outputs/tabulated.yaml --audit --out .local_outputs/tabulated_run
 \end{verbatim}
+\endgroup
 二つの分光器の波長ビン予測と監査が得られる。この例の分布は$0$--$60\unit{eV}$で規格化され、平均エネルギーは$10.1333\unit{eV}$である。実際の計算では、領域順に同じ長さの\code{energy\_eV}と\code{fE}を一組ずつ渡す。エネルギーは有限で非負かつ狭義単調増加とし、分布は有限・非負で正の積分を持たせる。現行の積分は各表の端と元の節点を保持し、区分線形として規格化する。表の外側をゼロとして扱うため、特に励起閾値に対して出力上端が十分かを確認する。断面積の未被覆域も別に確認し、両方の範囲を広げたときの主要な係数の差を調べる。現行の表形式EEDFは、指定して使う入力である。
 
 \paragraph{速度係数を直接使う場合}

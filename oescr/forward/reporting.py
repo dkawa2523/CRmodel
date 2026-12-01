@@ -22,7 +22,6 @@ def write_plasma_state(
 ) -> dict[str, Any]:
     """Publish the state used in the final prediction and its evaluated EEDF."""
     fitted = {path_tokens(path) for path in fitted_paths}
-    fitted_energy_grid = any(path[0] == "energy_grid" for path in fitted)
     eedf_path = run / "eedf.csv"
     gas = case["gas_mixture"]
     gas_conditions = {
@@ -51,7 +50,7 @@ def write_plasma_state(
                 "zone_index": index,
                 "eedf": {
                     "kind": eedf_kind,
-                    "role": "derived_from_fitted_parameters" if fitted_eedf_fields or fitted_energy_grid else "fixed_input",
+                    "role": "derived_from_fitted_parameters" if fitted_eedf_fields else "fixed_input",
                     "mean_energy_eV": zone.mean_electron_energy_eV,
                     "effective_temperature_eV": zone.effective_electron_temperature_eV,
                 },
@@ -113,7 +112,6 @@ def forward_diagnostics_payload(result: ForwardResult) -> Dict[str, Any]:
         )
     return {
         "emission_basis": result.emission_basis,
-        "emission_component_bases": result.emission_component_bases,
         "provenance": result.provenance,
         "zones": zones,
         "chord_zone_weights": {

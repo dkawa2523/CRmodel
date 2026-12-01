@@ -1,67 +1,34 @@
 # Developer guide
 
-New states, transitions and cross sections normally need only data and YAML.
-[Data extension](extension_workflow.md)
+Make a change where the affected quantity or decision is defined. Adding a state, reaction, transition or curve usually changes data and case files. Changing an equation calls for the corresponding calculation and extension point. A change in the coupling of the unknowns also needs a solver and an acceptance criterion for that system. [Architecture](architecture.md) · [Data extension](extension_workflow.md) · [Plugin interfaces](plugin_interfaces.md)
 
 ## Change the owning calculation
 
-| Change | Owner and implementation boundary |
-|---|---|
-| EEDF equation | Subclass `EEDFPlugin`, provide zone-local schema and `build_pdf`, register in `EEDF_PLUGINS`; select with `eedf.kind/zones` |
-| Atomic process | Declare reactant order and coefficient units in `physics.cr_processes`; reuse its matrix/RHS contribution assembly |
-| Molecular emission/profile | Implement and register the corresponding band plugin with explicit output basis/unit |
-| Instrument response | Implement in `instrument.*`. `ObservationPlan` prepares the response through `InstrumentSpec.prepare_response` and applies it through `InstrumentResponse.observe`. |
-| Input convenience | Normalize in `io`; keep convenience syntax out of physics kernels |
-| Measurement uncertainty | Reuse `inverse.measurements` masks and whitening for both residuals and fitted corrections |
-| Reporting | Use standard forward/inverse writers; keep rendering outside numerical kernels |
+Keep the implementation on the normal execution path. Compile fixed structures and references where the forward case is prepared, and evaluate state-dependent values through the calculation the inverse already calls. Use the same reaction contributions to assemble the CR system and attribute source and loss terms. Apply detector effects to the predicted signal, with intrinsic emission normalization independent of the chosen detector coverage. For reporting, use the standard result writers and their readers in the analysis tools. [Physical quantities](physics_models.md) · [Numerical implementation](numerics_and_inverse.md)
 
-The linear CR system takes collider densities from external inputs. Each
-population has one owner, either the solved state or a prescribed density.
-
-Static states, reactions, profiles and observation structure belong in
-`forward.compiled`; repeated plasma-state evaluation belongs in runtime
-kernels. Intrinsic normalization must not depend on the requested detector
-coverage. Throughput and dimensional calibration act at incident wavelength
-before wavelength mapping and LSF; fixed gain/baseline and bin integration
-follow. Changing output coverage must clip emitted flux rather than renormalize
-what remains.
+Update the schema, usage and result readers when a public input or artifact changes. The maintained format is the current one. Check existing projects, APIs, examples and benchmark consumers and migrate any affected callers. Keep shared settings and physical data in their owning documents or inputs. Record retired routes and supporting evidence in the existing work log.
 
 ## Responsibilities for checks
 
-| Owner | Responsibility |
+| Changed behavior | Where to check it |
 | --- | --- |
-| YAML schema | File shape, required fields and allowed input forms |
-| Selected plugin | Its own settings and domain |
-| Model and observation preparation | State and process bindings, units, wavelength correspondence and usable residuals |
-| Runtime numerical solver | Valid state inputs and a solvable numerical problem, also on the spectrum-only path |
-| Scientific audit | Quantities that explain the calculated spectrum or fitted state, including coverage, balances and local sensitivity |
-| Regression tests | Analytic values and conservation, actual input failures, and supported execution paths |
-| Source benchmark | Fixed data identity and comparison criteria for its own stated scope |
+| Fields, input shape and convenient notation | Check the public schema and the existing loader or normalizer. Keep plugin kinds selectable through the registry. |
+| Physical or observational binding | Exercise preparation with the real referenced state, model or detector input. Check errors at the point that understands the mismatch. |
+| A physical formula or an emitted quantity | Compare to an analytic value, conservation law or limiting case. Exercise the ordinary prediction path and use the audit for attribution. |
+| Detector or inverse comparison | Verify the resolved bins, units, residual or support on a maintained project. Use the same validity checks in the ordinary run and audit. |
+| Public results | Read the manifest and its relative files with the existing reader. Check the relationship between optimizer status, comparison and CLI exit values when it changes. |
 
-Choose one test at the boundary that owns the behavior. For example, check a
-rate against an analytic value, a detector response against an integrated
-spectrum, and a bad observation binding through solver preparation. The
-optional audit shares the calculation's validity checks. A benchmark gate
-belongs with the data and comparator that define it.
+For example, use `tests/test_cr_analytic.py` for a linear population balance, `tests/test_spectral_sampling.py` for an integrated detector signal, and `tests/test_project_inline_inverse.py` for project preparation and independent electron-density observations. Add a focused case only when the existing checks would miss the changed behavior.
 
-## Benchmark and external evidence
+## Benchmark evidence
 
-Use `inverse.reporting.write_fit_result` for named parameters and fitted
-spectra. Reuse those same `SpectralFit` records in analysis. Pure metrics belong
-in `analysis.benchmark_metrics`, and compact CSV/Markdown presentation in
-`analysis.benchmark_renderers`. Do not build a second set of raw/corrected
-spectrum records or duplicate the forward calculation for reporting. A scenario runner should remain a small
-orchestrator, without a separate gallery or result contract for every gas.
+Benchmarks read the same files and use the same calculation as the user-facing workflow. Use `inverse.reporting.write_fit_result` and the existing spectral comparison records for fit evidence. Scenario scripts organize inputs and comparisons, and analysis modules compute and present the stated metrics. When a fit or an observation operator changes, rerun the related comparator using the same defined input roles and tolerances.
 
-Keep external measurements separate from generated truth. Record source,
-calibration, model inputs, and the role of evaluation data with the benchmark.
-The fixture checker verifies pinned CSV contents. The comparator measures
-agreement and reports its scope.
+A fixed fixture check establishes data identity. A generated recovery case checks the chosen model and noise conditions. An external comparison establishes agreement only for the independently specified observable and scope. Preserve fixed inputs and stored evidence when recording a new run. Keep local runs under `.local_outputs/`. [Verification scope and reproduction](scientific_validation.md)
 
 ## Local verification
 
-Install development tools with `pip install -e ".[dev]"`. Run focused tests
-for the changed behavior, then the relevant integration checks:
+Install the development dependencies in the active environment with `python -m pip install -e ".[dev]"`. Run the relevant focused tests, followed by the project checks when needed:
 
 ```bash
 ruff check oescr tests scripts
@@ -70,15 +37,4 @@ lint-imports
 python -m pytest -q
 ```
 
-Build the wheel and source distribution with `python -m build`. Check the wheel
-from a clean environment outside this checkout with `python -m oescr --help`
-and a maintained project. The wheel contains the numerical library, schemas
-and CLI. The source distribution includes `oescr.analysis`, examples,
-documentation and data preparation scripts. Run those optional tools from
-the source tree, where their examples and fixtures are available.
-Keep local run outputs out of both artifacts.
-
-Add public YAML fields to their schema, cross-field checks to
-`oescr.io.validators`, and plugin-specific checks to the plugin schema. Keep
-plugin kinds open in the enclosing schema so the registry owns selection.
-[Input / output specification](io_spec.md), [Plugin interfaces](plugin_interfaces.md)
+Build the wheel and source distribution with `python -m build`. Verify a wheel installation from a clean environment outside the checkout with `python -m oescr --help` and a maintained project. The wheel contains the calculation library, schemas and CLI. The source distribution also contains `oescr.analysis`, examples, operational documentation and preparation and evaluation scripts. The technical manuscript is built from a repository checkout. Keep local verification outputs separate from the artifacts.

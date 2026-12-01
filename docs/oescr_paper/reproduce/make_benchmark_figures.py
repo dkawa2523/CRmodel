@@ -16,9 +16,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 
-from run_benchmarks import DEFAULT_OUTPUT, MULTICHORD, source_input_hash  # noqa: E402
+from run_benchmarks import DEFAULT_OUTPUT, source_input_hash  # noqa: E402
 
-from oescr.analysis.benchmark_results import analyze_one  # noqa: E402
 from oescr.forward.model import OESCRModel  # noqa: E402
 from oescr.instrument.spec import detector_bin_edges_nm  # noqa: E402
 from oescr.inverse.reporting import load_fit_result  # noqa: E402
@@ -44,9 +43,7 @@ def write_csv(filename, rows):
 def export_spectrum(filename, spectrum, **columns):
     names = ("wavelength_nm", "measured", "predicted", "sigma", "used_for_fit", "valid_pixels")
     arrays = {name: spectrum[name] for name in names}
-    arrays["used_for_score"] = (
-        spectrum["used_for_score"] if "used_for_score" in spectrum.dtype.names else np.zeros(spectrum.size, dtype=int)
-    )
+    arrays["used_for_score"] = spectrum["used_for_score"]
     arrays.update(columns)
     write_csv(filename, [dict(zip(arrays, row, strict=True)) for row in zip(*arrays.values(), strict=True)])
 
@@ -72,7 +69,8 @@ def save_figure(figure, name):
 
 def analytic(out):
     base = BENCHMARKS / "physical_band_analytic"
-    prediction = OESCRModel.from_yaml(base / "combined_case.yaml").predict()
+    prediction = OESCRModel.from_yaml(base / "combined_case.yaml").predict_state(audit=True).forward_result
+    assert prediction is not None
     run = out / "analytic"
     entry = read_yaml(run / "forward_result.yaml")["spectra"][0]
     spectrum = read_spectrum(run / entry["file"])
@@ -247,73 +245,6 @@ def two_band(out):
     return rows
 
 
-def spectral_error(directory, result, *, selected_only):
-    error_squared = reference_squared = 0.0
-    count = 0
-    for entry in result["spectral_fits"]:
-        samples = read_spectrum(directory / entry["file"])
-        mask = samples["valid_pixels"].astype(bool)
-        if selected_only:
-            mask &= samples["used_for_fit"].astype(bool)
-        error_squared += np.sum((samples["predicted"][mask] - samples["measured"][mask]) ** 2)
-        reference_squared += np.sum(samples["measured"][mask] ** 2)
-        count += np.count_nonzero(mask)
-    return {"count": int(count), "relative_l2": float(np.sqrt(error_squared / reference_squared))}
-
-
-def multichord(out):
-    summaries = {}
-    rows = []
-    figure, axes = plt.subplots(2, 2, figsize=(7.3, 6.0), layout="constrained")
-    for row, (key, name) in enumerate(MULTICHORD.items()):
-        directory = out / key
-        result = load_fit_result(directory / "result.yaml", include_audit=True)
-        analysis_directory = analyze_one(BENCHMARKS / name, str(directory), "analysis")
-        analysis = read_yaml(analysis_directory / "analysis_summary.yaml")
-        labels = {"te": r"$T_e$", "F": "F", "N2e": r"N$_2$ eff.", "Cl": "Cl", "Cl2e": r"Cl$_2$ eff."}
-        groups = {}
-        for item in analysis["parameter_recovery"]:
-            group = item["name"].rstrip("0123456789")
-            shell = int(item["path"].split("[", 1)[1].split("]", 1)[0]) + 1
-            groups.setdefault(group, []).append((shell, item))
-            rows.append({"case": key, "group": group, "shell": shell, **item})
-        summaries[key] = {
-            "optimizer_success": result["success"],
-            "cost": result["cost"],
-            "local_sensitivity": sensitivity_summary(result),
-            "spectral_error_all_valid": spectral_error(directory, result, selected_only=False),
-            "spectral_error_fit_bins": spectral_error(directory, result, selected_only=True),
-            "scenario_summary": analysis["scenario_summary"],
-            "parameter_error_ranges": {
-                group: [min(item["optimized_relative_error"] for _, item in items),
-                        max(item["optimized_relative_error"] for _, item in items)]
-                for group, items in groups.items()
-            },
-        }
-        label = (r"NF$_3$/Ar", r"Cl$_2$/Ar")[row]
-        samples = load_spectra(directory, result, prediction_key="chord_0")
-        export_spectrum(f"{key}_central_spectrum.csv", samples)
-        scale = np.max(samples["measured"])
-        spectrum = axes[row, 0]
-        spectrum.plot(samples["wavelength_nm"], samples["measured"] / scale, color=DARK, lw=1, label="Generated")
-        spectrum.plot(samples["wavelength_nm"], samples["predicted"] / scale, color=BLUE, lw=0.9, ls="--", label="Fitted")
-        spectrum.set(xlabel="Wavelength (nm)", ylabel="Signal / data peak", title=f"({chr(97 + 2 * row)}) {label}: central chord")
-        spectrum.legend(frameon=False)
-        radial = axes[row, 1]
-        for index, (group, items) in enumerate(groups.items()):
-            ordered = sorted(items)
-            radial.plot([shell for shell, _ in ordered], [item["optimized"] / item["truth"] for _, item in ordered],
-                        marker=("o", "s", "^")[index], label=labels[group])
-        radial.axhline(1, color=GRAY, linestyle="--")
-        radial.set(xlabel="Radial shell (center to wall)", ylabel="Parameter / truth", xticks=[1, 2, 3],
-                   title=f"({chr(98 + 2 * row)}) {label}: recovery")
-        radial.set_ylim(top=1.055)
-        radial.legend(frameon=False, ncols=len(groups), loc="upper center")
-    write_csv("multichord_parameter_recovery.csv", rows)
-    save_figure(figure, "benchmark_multichord")
-    return summaries
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUTPUT, help="Directory produced by run_benchmarks.py.")
@@ -321,6 +252,8 @@ def main():
     manifest = json.loads((out / "run_execution.json").read_text(encoding="utf-8"))
     if not manifest["source_input_unchanged_during_run"] or manifest["source_input_sha256"] != source_input_hash():
         raise ValueError("The benchmark results and current source/input files do not match.")
+    DATA.mkdir(parents=True, exist_ok=True)
+    FIGURES.mkdir(parents=True, exist_ok=True)
     plt.switch_backend("Agg")
     plt.rcParams.update({
         "font.size": 9.3, "axes.titlesize": 10.5, "legend.fontsize": 8.5, "savefig.dpi": 240,
@@ -328,11 +261,18 @@ def main():
         "axes.prop_cycle": plt.cycler(color=[BLUE, ORANGE, DARK]),
     })
     metrics = {"analytic": analytic(out), "two_band": two_band(out), "common_state": common_state(out),
-               "ar_six_kernel": six_kernel(out), "multichord": multichord(out)}
+               "ar_six_kernel": six_kernel(out)}
+    external = {
+        name: json.loads((out / f"{name}.json").read_text(encoding="utf-8"))
+        for name in ("spoes", "bosch", "argon_line", "argon_population")
+    }
+    (DATA / "external_comparisons.json").write_text(
+        json.dumps(external, indent=2, allow_nan=False) + "\n", encoding="utf-8",
+    )
     (DATA / "benchmark_metrics.json").write_text(json.dumps(metrics, indent=2, allow_nan=False) + "\n", encoding="utf-8")
     manifest["matplotlib"] = matplotlib.__version__
     (DATA / "run_manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"Wrote four benchmark figures under {FIGURES} and their data under {DATA}.")
+    print(f"Wrote three benchmark figures under {FIGURES} and their data under {DATA}.")
 
 
 if __name__ == "__main__":

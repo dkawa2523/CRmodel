@@ -1,0 +1,6 @@
+benchmark_id: common_state_ar_o2
+title: common state ar o2
+benchmark_kind: generated_self_consistency
+limitations:
+- 'No independent experimental measurement: fixed spectra are generated from case_truth.yaml
+  with declared seeded noise.'

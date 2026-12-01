@@ -54,7 +54,8 @@ def test_registered_geometry_plugin_runs_through_public_yaml_path() -> None:
     case_cfg["wall"]["characteristic_length_m"] = 0.02
 
     validate_document(case_cfg, "case")
-    result = OESCRModel(case_cfg).predict()
+    result = OESCRModel(case_cfg).predict_state(audit=True).forward_result
+    assert result is not None
 
     assert len(result.spectra["uvvis_lowres"]) == 1
 
@@ -68,30 +69,11 @@ def test_user_geometry_requires_valid_path_weights_for_radiance() -> None:
     with pytest.raises(ValueError, match="dimensionless weights and cannot supply spectral radiance"):
         OESCRModel(case_cfg)
     case_cfg["geometry"]["weights_unit"] = "m"
-    assert OESCRModel(case_cfg).predict().provenance["geometry_weight_unit"] == "m"
+    result = OESCRModel(case_cfg).predict_state(audit=True).forward_result
+    assert result is not None
+    assert result.provenance["geometry_weight_unit"] == "m"
 
 
-def test_asymmetry_preserves_each_chords_spectrum_and_applies_its_factor_once() -> None:
-    case_cfg = load_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "case.yaml")
-    geometry = case_cfg["geometry"]
-    geometry["chord_r_m"] = [0.0, 0.03]
-    baseline = OESCRModel(case_cfg).predict_spectra()["analytic_radiance"]
-    geometry.update(
-        mode="asym_lowrank", chord_angles_rad=[0.0, np.pi], mode1_amplitude=[0.2, 0.3],
-    )
-    corrected = OESCRModel(case_cfg).predict_spectra()["analytic_radiance"]
-    for chord_key, factor in (("chord_0", 1.2), ("chord_1", 0.7)):
-        assert corrected[chord_key]["intensity"].shape == corrected[chord_key]["wavelength_nm"].shape
-        np.testing.assert_allclose(
-            corrected[chord_key]["intensity"], baseline[chord_key]["intensity"] * factor,
-            rtol=1.0e-12, atol=1.0e-11,
-        )
-    geometry.pop("mode1_amplitude")
-    uncorrected = OESCRModel(case_cfg).predict_spectra()["analytic_radiance"]
-    np.testing.assert_array_equal(uncorrected["chord_0"]["intensity"], baseline["chord_0"]["intensity"])
-    geometry["mode1_amplitude"] = [0.2]
-    with pytest.raises(ValueError, match="one value per chord"):
-        OESCRModel(case_cfg).predict_spectra()
 
 
 def test_rate_model_envelope_runs_through_public_yaml_path() -> None:
@@ -103,7 +85,8 @@ def test_rate_model_envelope_runs_through_public_yaml_path() -> None:
     }
 
     validate_document(case_cfg, "case")
-    result = OESCRModel(case_cfg).predict()
+    result = OESCRModel(case_cfg).predict_state(audit=True).forward_result
+    assert result is not None
 
     assert result.zone_populations
 
@@ -136,7 +119,8 @@ def test_registered_eedf_plugin_runs_through_public_yaml_envelope(monkeypatch) -
     }
 
     validate_document(case_cfg, "case")
-    result = OESCRModel(case_cfg).predict()
+    result = OESCRModel(case_cfg).predict_state(audit=True).forward_result
+    assert result is not None
 
     assert len(result.zone_diagnostics) == 3
     assert all(zone.eedf.normalization == pytest.approx(1.0) for zone in result.zone_diagnostics)

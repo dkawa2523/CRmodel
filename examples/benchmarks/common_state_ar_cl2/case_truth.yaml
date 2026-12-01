@@ -2,7 +2,6 @@ eedf:
   kind: te_maxwell
   zones:
     - {te_eV: 4.0}
-emission_mode: physical
 metadata:
   benchmark_role: synthetic common-state recovery
   interpretation: same-model self-consistency using effective Cl emitter curves; not external physical validation

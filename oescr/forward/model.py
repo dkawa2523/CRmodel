@@ -1,7 +1,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Dict, List
@@ -12,7 +12,7 @@ from ..data.atomic_db import StateRegistry
 from ..instrument.calibration import CalibrationTransform
 from ..io.validators import prepare_case_runtime_densities
 from ..io.yaml_loader import load_yaml
-from ..physics.bands import evaluate_band_components_zone
+from ..physics.bands import PHYSICAL_EMISSION_BASIS, evaluate_band_components_zone
 from ..physics.cr_atomic import CRDiagnostics
 from ..physics.cr_processes import StateBalance
 from ..physics.eedf import EEDFDiagnostics, build_eedf_for_zone, eedf_model_kind, summarize_eedf
@@ -45,7 +45,6 @@ class ForwardResult:
     atomic_line_details: List[List[AtomicLineDetails]]
     zone_diagnostics: List[ZoneDiagnostics]
     emission_basis: str
-    emission_component_bases: Dict[str, str]
     provenance: Dict[str, Any]
     geometry_matrix: np.ndarray
 
@@ -83,29 +82,6 @@ class _ZoneEmission:
     state: ZoneState | None
 
 
-class RuntimeSpectrumModel:
-    """Spectrum-only view bound to one compiled case structure.
-
-    The inverse layer selects this view only when every fitted parameter belongs
-    to a runtime state section.  Keeping the view here prevents callers from
-    reaching into :class:`OESCRModel`'s compiled implementation details.
-    """
-
-    def __init__(self, model: "OESCRModel") -> None:
-        self._model = model
-
-    def predict_spectra(self, runtime_cfg: Dict[str, Any]) -> Spectra:
-        if not self._model.compiled.is_compatible(runtime_cfg):
-            raise ValueError(
-                "RuntimeSpectrumModel accepts runtime-state changes only; "
-                "use OESCRModel.predict_spectra() when structure or instruments change."
-            )
-        return self._model._predict_spectra(
-            runtime_cfg,
-            self._model.compiled,
-        )
-
-
 class OESCRModel:
     def __init__(self, cfg: Dict[str, Any]) -> None:
         self.compiled = compile_case(cfg)
@@ -116,11 +92,9 @@ class OESCRModel:
         cfg = load_yaml(case_path)
         return cls(cfg)
 
-    def instrument_configs_for(self, cfg: Dict[str, Any] | None = None) -> List[Dict[str, Any]]:
-        """Return validated instrument configurations for a runtime case."""
-
-        _, compiled = self._execution_plan(cfg)
-        return compiled.instrument_cfgs
+    def instrument_configs_for(self) -> List[Dict[str, Any]]:
+        """Return the validated instrument configurations of this case."""
+        return self.compiled.instrument_cfgs
 
     def prediction_keys(self) -> dict[str, tuple[str, ...]]:
         """Expose configured observation bindings without predicting a spectrum."""
@@ -140,17 +114,6 @@ class OESCRModel:
         """Return the compiled emission-kernel inventory for window binding."""
 
         return self.compiled.emission_kernel_inventory
-
-    def emission_component_bases(self) -> dict[str, str]:
-        return dict(self.compiled.emission_component_bases)
-
-    def runtime_spectrum_model(self) -> RuntimeSpectrumModel:
-        """Return the repeated-evaluation view for runtime-state parameters."""
-
-        return RuntimeSpectrumModel(self)
-
-    def supports_runtime_parameter_paths(self, paths: Iterable[str]) -> bool:
-        return self.compiled.supports_runtime_parameter_paths(paths)
 
     def _execution_plan(self, cfg: Dict[str, Any] | None) -> tuple[Dict[str, Any], CompiledCase]:
         runtime_cfg = self.cfg if cfg is None else cfg
@@ -186,13 +149,13 @@ class OESCRModel:
         radiative_rates = solver.radiative_rates(external)
         if collect_diagnostics:
             cr = solver.solve_zone(
-                zone_index, external, eedf_pdf, radiative_rates_s_1=radiative_rates
+                external, eedf_pdf, radiative_rates_s_1=radiative_rates
             )
             populations = cr.populations_m3
         else:
             cr = None
             populations = solver.solve_populations(
-                zone_index, external, eedf_pdf, radiative_rates_s_1=radiative_rates
+                external, eedf_pdf, radiative_rates_s_1=radiative_rates
             )
 
         atomic = atomic_line_spectrum_zone(
@@ -279,18 +242,11 @@ class OESCRModel:
 
         This is the numerical hot path for inverse residual evaluations. It
         preserves the same EEDF, rate, CR, emissivity, geometry, and instrument
-        calculations as :meth:`predict`, while omitting condition estimates,
+        calculations as :meth:`predict_state`, while omitting condition estimates,
         coverage tables, state balances and provenance.
         """
 
         cfg, compiled = self._execution_plan(cfg_override)
-        return self._predict_spectra(cfg, compiled)
-
-    def _predict_spectra(
-        self,
-        cfg: Dict[str, Any],
-        compiled: CompiledCase,
-    ) -> Spectra:
         zone_emissivity = np.asarray([zone.total for zone in self._zone_emissions(cfg, compiled)])
         return compiled.observation_plan.observe(zone_emissivity)
 
@@ -309,13 +265,6 @@ class OESCRModel:
             forward_result=forward_result,
         )
 
-    def predict(self, cfg_override: Dict[str, Any] | None = None) -> ForwardResult:
-        cfg, compiled = self._execution_plan(cfg_override)
-        zones = list(self._zone_emissions(cfg, compiled, collect_diagnostics=True))
-        zone_spectra_arr = np.asarray([zone.total for zone in zones])
-        spectra = compiled.observation_plan.observe(zone_spectra_arr)
-        return self._forward_result(cfg, compiled, zones, zone_spectra_arr, spectra)
-
     @staticmethod
     def _forward_result(
         cfg: Dict[str, Any],
@@ -324,11 +273,8 @@ class OESCRModel:
         zone_spectra_arr: np.ndarray,
         spectra: Spectra,
     ) -> ForwardResult:
-        component_bases = dict(compiled.emission_component_bases)
         zone_atomic_arr = np.asarray([zone.atomic for zone in zones])
         zone_band_arr = np.asarray([zone.bands for zone in zones])
-        unique_bases = set(component_bases.values())
-        emission_basis = next(iter(unique_bases)) if len(unique_bases) == 1 else "mixed; inspect emission_component_bases"
         return ForwardResult(
             spectra=spectra,
             zone_populations=[zone.populations_m3 for zone in zones],
@@ -342,8 +288,7 @@ class OESCRModel:
             zone_diagnostics=[
                 zone.diagnostics for zone in zones if zone.diagnostics is not None
             ],
-            emission_basis=emission_basis,
-            emission_component_bases=component_bases,
+            emission_basis=PHYSICAL_EMISSION_BASIS,
             provenance={
                 "species_packs": compiled.species_pack_provenance,
                 "emission_kernels": compiled.emission_kernel_inventory,

@@ -18,7 +18,6 @@ observation:
   condition_id: synthetic-two-band-condition
   state_group_id: synthetic-two-band-stationary-a
   view_id: view-0
-  replicate_id: rep-0
   output_basis: spectral_radiance_W_m-2_sr-1_nm-1
   output_unit: W_m-2_sr-1_nm-1
   calibration_reference: Generated analytic identity calibration for OESCR use-case

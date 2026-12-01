@@ -1,7 +1,8 @@
 # Numerics and Inverse Strategy
 
 The physical equations are described in [physics models](physics_models.md).
-This document covers numerical execution and the meaning of inverse results.
+This document explains how the forward equations are evaluated and how the
+inverse objective, sensitivity and uncertainty use those predictions.
 
 ## Forward numerics
 
@@ -25,13 +26,17 @@ samples. The EEDF itself still needs adequate resolution and energy coverage.
 
 ### Reduced CR solve
 
-The steady-state CR problem uses a dense linear solve. Non-finite inputs and
-non-empty singular systems fail in the normal spectrum path as well as audit;
-there is no least-squares fallback that invents a steady-state population.
+The steady-state CR problem uses a dense linear solve. Ordinary and audited
+predictions enforce the same input and solution checks, including finite
+inputs and a nonsingular system for a nonempty set of solved states. Each
+independent solved-state network checks external particle inflow and loss.
+The per-network check keeps a large unrelated component from hiding imbalance
+in a weak component. [Physical balance](physics_models.md#reduced-cr-model)
 
-Full `predict()` and explicit inverse audit report each zone's CR system
+`predict_state(audit=True)` and explicit inverse audit report each zone's CR system
 size, rank, condition number, relative linear residual, and negative population
-fraction before clipping. The EEDF diagnostic includes the modeled energy range
+fraction before clipping. A conditioning estimate can be unavailable after a
+successful population solve. The EEDF diagnostic includes the modeled energy range
 and the integrated probability near its upper limit.
 
 ### Emission synthesis
@@ -42,6 +47,9 @@ coverage. Tabulated bands are integrated over the exact overlap of their
 piecewise-linear contours with each fine-grid cell. The cell averages preserve
 the contour's area, including when a tabulated endpoint has nonzero intensity.
 Observation resampling preserves that resolution until detector-bin integration.
+The fine-grid step accounts for intrinsic profiles, detector widths, LSF
+widths and any additional resolution requested by the throughput model.
+Compact responses use the union of padded detector coverage intervals.
 
 The Voigt response evaluates the normalized profile at the offsets between
 each modeled source block and the detector grid. It retains the physical wings
@@ -57,7 +65,19 @@ is important for low-resolution spectrometers. The numerical integrator adds
 the exact channel edges by interpolation before trapezoidal integration; this
 preserves a constant signal and removes fine-grid phase dependence.
 
+Use separate runs to vary `energy_grid.n_points` or
+`numerics.wavelength_refinement_factor` while holding the detector grid
+and physical inputs fixed. Compare rates, integrated light or detector
+outputs at the accuracy needed for the application.
+
 ## Inverse numerics
+
+Linear and logarithmic physical parameter coordinates are mapped to a unit box
+inside local least squares, including conditional profile fits. This keeps
+initial feasibility and stopping criteria independent of the physical SI scale.
+Reported values and sensitivity coordinates retain their declared physical or
+logarithmic meaning. Numerical grids and refinement factors stay fixed during
+the fit; electron-distribution parameters belong to the selected EEDF model.
 
 ### Optimization
 
@@ -65,7 +85,8 @@ The current workflow is:
 
 1. optional differential evolution for coarse global search
 2. local refinement with `scipy.optimize.least_squares`
-3. at a successful optimum, per-target local measurement support by default
+3. at a converged candidate with a defined comparison, per-target local
+   measurement support where the residual can be differentiated
 4. on explicit audit, the full sensitivity report, forward physical trace,
    conditional curvature, and configured parameter profiles
 
@@ -75,6 +96,13 @@ Each fit compares one representation of its observations. Spectrum modes
 compare the selected wavelength bins. Ratio modes compare the natural log of
 the modeled and observed ratios for explicit pairs. Area, peak and peak
 wavelength are also available as comparisons in the output.
+
+For an independent electron-density observation, the prediction is the case's
+zone density or the sum of zone densities weighted by the supplied path
+lengths. The residual divides prediction minus measurement by the declared
+standard uncertainty. This term joins the measurement residual when the
+projection depends on fitted densities. The comparison for a fixed density
+remains available in the output. [Density observation inputs](io_spec.md#inverse-yaml)
 
 Full-spectrum uncertainty may be supplied either as independent positive sigma
 values in the measurement CSV or as a correlated covariance matrix referenced
@@ -171,9 +199,9 @@ parameter combinations remain visible.
 An optional post-fit diagnostic complements the local SVD without replacing
 it. For one explicitly selected target `psi`, OESCR evaluates
 
-\[
+$$
 D_p(\psi)=\min_{\lambda}\left\|r_{\mathrm{measurement}}(\psi,\lambda)\right\|_2^2,
-\]
+$$
 
 where `lambda` contains every other fitted target and explicit nuisance
 parameter. The all-free reference and every conditional point use the existing

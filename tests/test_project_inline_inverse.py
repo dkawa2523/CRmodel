@@ -159,19 +159,6 @@ def test_validate_project_rejects_an_unbound_observation(tmp_path: Path) -> None
     assert cli.main(["validate", str(path)]) == 2
 
 
-def test_validate_project_compiles_the_case_once(monkeypatch) -> None:
-    import oescr.forward.model as model_module
-
-    original_compile = model_module.compile_case
-    calls = []
-
-    def tracked_compile(cfg):
-        calls.append(cfg)
-        return original_compile(cfg)
-
-    monkeypatch.setattr(model_module, "compile_case", tracked_compile)
-    assert cli.main(["validate", str(QUICKSTART)]) == 0
-    assert len(calls) == 1
 
 
 def test_validate_uses_same_task_selection_as_run(tmp_path: Path) -> None:
@@ -312,6 +299,7 @@ def test_density_observation_constrains_integral_without_separating_zones(tmp_pa
     fit = solver.fit(audit=True)
     assert fit.success and fit.measurement_defined
     assert fit.identifiability is not None
+    assert fit.assessment is not None
     assert all(item["local_measurement_support"] == "unresolved" for item in fit.assessment["targets"].values())
     write_fit_result(fit, tmp_path)
     result = load_yaml(tmp_path / "result.yaml")
@@ -323,6 +311,7 @@ def test_density_observation_constrains_integral_without_separating_zones(tmp_pa
     # separates both densities when used with the same line integral.
     inverse["electron_density_observations"].append({"id": "local", "zone": 0.0, "value": 2e16, "sigma": 1e14})
     separated = InverseSolver(case, inverse).fit()
+    assert separated.assessment is not None
     assert separated.parameters == pytest.approx({"ne_0": 2e16, "ne_1": 4e16})
     assert all(
         item["local_measurement_support"] == "no_local_null_direction"

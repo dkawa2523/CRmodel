@@ -15,14 +15,14 @@ def main() -> None:
         description="Score a generated benchmark's saved fitted spectra against its reference cases."
     )
     parser.add_argument(
-        "benchmarks",
-        nargs="+",
-        help="Benchmark directory names under examples/benchmarks or absolute paths",
+        "benchmark",
+        help="Benchmark directory name under examples/benchmarks or an explicit path",
     )
     parser.add_argument(
-        "--result-dir-name",
-        default="default",
-        help="Directory under runs/, or absolute directory containing result.yaml",
+        "--result-dir",
+        required=True,
+        type=Path,
+        help="Directory containing the standard result.yaml to analyze",
     )
     parser.add_argument(
         "--out-name",
@@ -32,14 +32,13 @@ def main() -> None:
     parser.add_argument("--replay", action="store_true", help="Recompute the optimized prediction with the current model.")
     args = parser.parse_args()
 
-    for benchmark in args.benchmarks:
-        output_directory = analyze_one(
-            resolve_benchmark_dir(benchmark),
-            args.result_dir_name,
-            args.out_name,
-            replay=args.replay,
-        )
-        print(f"Analysis written to: {output_directory}")
+    output_directory = analyze_one(
+        resolve_benchmark_dir(args.benchmark),
+        args.result_dir,
+        args.out_name,
+        replay=args.replay,
+    )
+    print(f"Analysis written to: {output_directory}")
 
 
 if __name__ == "__main__":

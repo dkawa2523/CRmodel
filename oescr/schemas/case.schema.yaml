@@ -55,9 +55,6 @@ properties:
   kind:
     type: string
     enum: [oescr_case]
-  emission_mode:
-    type: string
-    enum: [physical, empirical]
   species_packs:
     type: array
     items:
@@ -121,12 +118,6 @@ properties:
       chord_r_m:
         type: array
         items: {type: number, minimum: 0}
-      chord_angles_rad:
-        type: array
-        items: {type: number}
-      mode1_amplitude:
-        type: array
-        items: {type: number}
       n_shells: {type: integer, minimum: 1}
       weights_file: {type: string}
       weights_unit: {enum: [m, dimensionless]}
@@ -276,8 +267,6 @@ properties:
           type: object
           required: [kind]
           additionalProperties: true
-        coefficient: {type: number, minimum: 0}
-        amplitude_scale: {type: number, minimum: 0}
         photon_yield: {type: number, minimum: 0}
         branching_ratio: {type: number, minimum: 0, maximum: 1}
         center_nm: {type: number}

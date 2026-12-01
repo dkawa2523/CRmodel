@@ -232,15 +232,14 @@ class RateCalculator:
         self._rate_plugins = {kind: REACTION_RATE_PLUGINS.get(kind) for kind in REACTION_RATE_PLUGINS.list_kinds()}
 
     def rate_from_spec(
-        self, spec: Mapping[str, Any], eedf_pdf: np.ndarray, *, validate: bool = True,
+        self, spec: Mapping[str, Any], eedf_pdf: np.ndarray,
     ) -> float:
         kind = str(spec["kind"])
         try:
             plugin = self._rate_plugins[kind]
         except KeyError as exc:
             raise ValueError(f"Unknown reaction-rate plugin '{kind}'.") from exc
-        if validate:
-            plugin.validate_config(spec)
+        plugin.validate_config(spec)
         return plugin.rate(self, spec, eedf_pdf)
 
     @property
@@ -333,27 +332,3 @@ def resolve_reaction_rate_spec(
     if case_cfg is not None and "cross_section_file" in spec:
         spec["cross_section_file"] = str(resolve_path(case_cfg, str(spec["cross_section_file"])))
     return spec
-
-
-def reaction_rate_coefficient(
-    rate_calc: RateCalculator,
-    rxn: Mapping[str, Any],
-    eedf_pdf: np.ndarray,
-    *,
-    validate: bool = True,
-    case_cfg: Mapping[str, Any] | None = None,
-) -> float:
-    spec = resolve_reaction_rate_spec(rxn, case_cfg=case_cfg)
-    return reaction_rate_from_spec(rate_calc, spec, eedf_pdf, validate=validate)
-
-
-def reaction_rate_from_spec(
-    rate_calc: RateCalculator,
-    spec: Mapping[str, Any],
-    eedf_pdf: np.ndarray,
-    *,
-    validate: bool = True,
-) -> float:
-    """Evaluate an already-normalized electron-impact rate specification."""
-
-    return rate_calc.rate_from_spec(spec, eedf_pdf, validate=validate)

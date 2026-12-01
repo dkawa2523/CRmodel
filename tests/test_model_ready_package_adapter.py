@@ -52,7 +52,6 @@ def _write_manifest(
             "condition_id": "condition-1",
             "state_group_id": "condition-1-stationary-a",
             "view_id": "view-0",
-            "replicate_id": "rep-0",
             "output_basis": "spectral_radiance_W_m-2_sr-1_nm-1",
             "output_unit": "W_m-2_sr-1_nm-1",
             "calibration_reference": "NIST-traceable lamp 2026-10-04",
@@ -255,7 +254,6 @@ def test_multiple_packages_compose_into_one_rebased_measurement_set(
         manifest = _write_manifest(package_root)
         document = yaml.safe_load(manifest.read_text(encoding="utf-8"))
         document["observation"]["id"] = f"condition-1-view-0-rep-{repeat_index}"
-        document["observation"]["replicate_id"] = f"rep-{repeat_index}"
         manifest.write_text(yaml.safe_dump(document, sort_keys=False), encoding="utf-8")
         manifests.append(manifest)
 

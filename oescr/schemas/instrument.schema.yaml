@@ -46,6 +46,7 @@ properties:
     properties:
       kind: {type: string}
       offset: {type: number}
+      reference_nm: {type: number, exclusiveMinimum: 0}
       coefficients:
         type: array
         items: {type: number}

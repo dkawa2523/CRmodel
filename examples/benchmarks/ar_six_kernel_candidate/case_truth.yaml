@@ -2,7 +2,6 @@ eedf:
   kind: te_maxwell
   zones:
     - {te_eV: 4.0}
-emission_mode: physical
 metadata:
   benchmark_role: six-upper-state broad-spectrum contract and sensitivity study
   interpretation: synthetic same-model calculation using validation-candidate cross sections

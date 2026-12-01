@@ -13,7 +13,6 @@ from matplotlib.font_manager import FontProperties
 from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
 from matplotlib.path import Path as PlotPath
 
-
 OUTPUT = Path(__file__).resolve().parents[1] / "figures"
 FONT_DIRECTORY = Path("C:/Windows/Fonts")
 WIDTH = 466

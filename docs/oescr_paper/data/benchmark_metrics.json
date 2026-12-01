@@ -30,9 +30,9 @@
       "mode": "ratio",
       "parameter": "target_density_m3",
       "truth": 2e+18,
-      "estimated": 1.999999999677397e+18,
-      "relative_error": 1.6130152769022743e-10,
-      "cost": 1.302114633807864e-20,
+      "estimated": 1.9999999996770207e+18,
+      "relative_error": 1.614897104929014e-10,
+      "cost": 1.3051621965091356e-20,
       "optimizer_success": true,
       "rank_estimate": 1,
       "n_parameters": 1,
@@ -43,9 +43,9 @@
       "mode": "actinometry",
       "parameter": "target_density_m3",
       "truth": 2e+18,
-      "estimated": 1.999999999677397e+18,
-      "relative_error": 1.6130152769022743e-10,
-      "cost": 1.302114633807864e-20,
+      "estimated": 1.9999999996770207e+18,
+      "relative_error": 1.614897104929014e-10,
+      "cost": 1.3051621965091356e-20,
       "optimizer_success": true,
       "rank_estimate": 1,
       "n_parameters": 1,
@@ -102,8 +102,8 @@
           "electron_density_m3": 3e+16
         },
         "oescr": {
-          "electron_temperature_eV": 3.505343688957672,
-          "electron_density_m3": 1.974235225736872e+16
+          "electron_temperature_eV": 3.5053436771094653,
+          "electron_density_m3": 1.97423525435206e+16
         }
       },
       "relative_errors": {
@@ -112,8 +112,8 @@
           "ne_relative": 0.5
         },
         "oescr": {
-          "te_relative": 0.0015267682736206378,
-          "ne_relative": 0.012882387131563977
+          "te_relative": 0.0015267648884187413,
+          "ne_relative": 0.012882372823969979
         }
       },
       "spectral_metrics": {
@@ -128,15 +128,15 @@
           "held_out_nrmse_vs_measurement": 0.48580539374005666
         },
         "oescr": {
-          "fit_nrmse_vs_measurement": 0.012008627967179579,
-          "held_out_nrmse_vs_truth": 0.006366331369068086,
-          "held_out_nrmse_vs_measurement": 0.023381781758370256
+          "fit_nrmse_vs_measurement": 0.01200862759486156,
+          "held_out_nrmse_vs_truth": 0.006366331440752063,
+          "held_out_nrmse_vs_measurement": 0.02338178177321339
         }
       },
       "objective": {
         "truth": 36.41298098031903,
         "initial": 2876.104449739708,
-        "oescr": 35.97506373224922
+        "oescr": 35.97506373225174
       },
       "numerical_refinement": {
         "energy_grid": 0.0007715205509784531,
@@ -154,19 +154,19 @@
             "passed": true
           },
           "oescr_te_relative": {
-            "value": 0.0015267682736206378,
+            "value": 0.0015267648884187413,
             "operator": "<",
             "threshold": 0.05,
             "passed": true
           },
           "oescr_ne_relative": {
-            "value": 0.012882387131563977,
+            "value": 0.012882372823969979,
             "operator": "<",
             "threshold": 0.05,
             "passed": true
           },
           "oescr_held_out_truth_nrmse": {
-            "value": 0.006366331369068086,
+            "value": 0.006366331440752063,
             "operator": "<",
             "threshold": 0.05,
             "passed": true
@@ -183,7 +183,7 @@
       "local_sensitivity": {
         "rank_estimate": 2,
         "n_parameters": 2,
-        "condition_number": 17.899899224851943,
+        "condition_number": 17.89989934522537,
         "n_observations": 54
       }
     },
@@ -225,8 +225,8 @@
           "electron_density_m3": 2.4e+16
         },
         "oescr": {
-          "electron_temperature_eV": 3.753796220789852,
-          "electron_density_m3": 2.0521173172144144e+16
+          "electron_temperature_eV": 3.7537975256118044,
+          "electron_density_m3": 2.052114416274414e+16
         }
       },
       "relative_errors": {
@@ -235,8 +235,8 @@
           "ne_relative": 0.5
         },
         "oescr": {
-          "te_relative": 0.06155094480253698,
-          "ne_relative": 0.2825733232590091
+          "te_relative": 0.06155061859704891,
+          "ne_relative": 0.2825715101715087
         }
       },
       "spectral_metrics": {
@@ -251,15 +251,15 @@
           "held_out_nrmse_vs_measurement": 0.11629421296848652
         },
         "oescr": {
-          "fit_nrmse_vs_measurement": 0.009946807028545673,
-          "held_out_nrmse_vs_truth": 0.11720444184716301,
-          "held_out_nrmse_vs_measurement": 0.12306648059939458
+          "fit_nrmse_vs_measurement": 0.00994680397330918,
+          "held_out_nrmse_vs_truth": 0.11720373664822001,
+          "held_out_nrmse_vs_measurement": 0.12306577410335068
         }
       },
       "objective": {
         "truth": 24.751254956731238,
         "initial": 3452.6824378285296,
-        "oescr": 24.603175486986622
+        "oescr": 24.603175486987723
       },
       "numerical_refinement": {
         "energy_grid": 0.0006287095546349315,
@@ -277,19 +277,19 @@
             "passed": true
           },
           "oescr_te_relative": {
-            "value": 0.06155094480253698,
+            "value": 0.06155061859704891,
             "operator": "<",
             "threshold": 0.05,
             "passed": false
           },
           "oescr_ne_relative": {
-            "value": 0.2825733232590091,
+            "value": 0.2825715101715087,
             "operator": "<",
             "threshold": 0.05,
             "passed": false
           },
           "oescr_held_out_truth_nrmse": {
-            "value": 0.11720444184716301,
+            "value": 0.11720373664822001,
             "operator": "<",
             "threshold": 0.05,
             "passed": false
@@ -306,7 +306,7 @@
       "local_sensitivity": {
         "rank_estimate": 2,
         "n_parameters": 2,
-        "condition_number": 238.9987350824755,
+        "condition_number": 238.99856513828007,
         "n_observations": 72
       }
     }
@@ -316,19 +316,19 @@
     "interpretation": "generated_self_consistency",
     "truth_te_eV": 4.0,
     "initial_te_eV": 2.5,
-    "estimated_te_eV": 3.983263358736859,
-    "relative_te_error": 0.004184160315785279,
+    "estimated_te_eV": 3.983263173583034,
+    "relative_te_error": 0.004184206604241458,
     "score_metrics": {
       "all": {
-        "standardized_rmse": 0.5124250503866034,
+        "standardized_rmse": 0.5124256234873765,
         "pixel_count": 234
       },
       "distinct_kernel_holdout": {
-        "standardized_rmse": 0.44576857692162064,
+        "standardized_rmse": 0.445768783987641,
         "pixel_count": 90
       },
       "branch_holdout": {
-        "standardized_rmse": 0.5499982384715693,
+        "standardized_rmse": 0.5499990012484618,
         "pixel_count": 144
       }
     },
@@ -352,120 +352,6 @@
       "n_parameters": 1,
       "condition_number": 1.0,
       "n_observations": 204
-    }
-  },
-  "multichord": {
-    "nf3": {
-      "optimizer_success": true,
-      "cost": 15.113354012035215,
-      "local_sensitivity": {
-        "rank_estimate": 6,
-        "n_parameters": 9,
-        "condition_number": null,
-        "n_observations": 2600
-      },
-      "spectral_error_all_valid": {
-        "count": 5205,
-        "relative_l2": 0.1453560632609361
-      },
-      "spectral_error_fit_bins": {
-        "count": 2600,
-        "relative_l2": 0.10785591477538464
-      },
-      "scenario_summary": [
-        {
-          "scenario": "init",
-          "cost": 19.068494128290595,
-          "prediction_source": "recomputed",
-          "observation_count": 5,
-          "mean_correlation": 0.9905924153182226,
-          "mean_nrmse_std": 0.15588906943118744
-        },
-        {
-          "scenario": "opt",
-          "cost": 15.113354012035215,
-          "prediction_source": "saved",
-          "observation_count": 5,
-          "mean_correlation": 0.9909169793841972,
-          "mean_nrmse_std": 0.1432211704899356
-        },
-        {
-          "scenario": "truth",
-          "cost": 15.91520916773131,
-          "prediction_source": "recomputed",
-          "observation_count": 5,
-          "mean_correlation": 0.9910292796050456,
-          "mean_nrmse_std": 0.14205544549242866
-        }
-      ],
-      "parameter_error_ranges": {
-        "te": [
-          0.058117744913696257,
-          0.0695677691407024
-        ],
-        "F": [
-          0.08912293586291822,
-          0.13361199864352374
-        ],
-        "N2e": [
-          0.11361171928483675,
-          0.23504151684579525
-        ]
-      }
-    },
-    "cl2": {
-      "optimizer_success": true,
-      "cost": 5.228842677562546,
-      "local_sensitivity": {
-        "rank_estimate": 6,
-        "n_parameters": 6,
-        "condition_number": 64.36898551310159,
-        "n_observations": 730
-      },
-      "spectral_error_all_valid": {
-        "count": 15380,
-        "relative_l2": 0.18367649702655953
-      },
-      "spectral_error_fit_bins": {
-        "count": 730,
-        "relative_l2": 0.11617910848940474
-      },
-      "scenario_summary": [
-        {
-          "scenario": "init",
-          "cost": 5.2362690063713,
-          "prediction_source": "recomputed",
-          "observation_count": 5,
-          "mean_correlation": 0.9842144979762459,
-          "mean_nrmse_std": 0.18387665742563705
-        },
-        {
-          "scenario": "opt",
-          "cost": 5.228842677562546,
-          "prediction_source": "saved",
-          "observation_count": 5,
-          "mean_correlation": 0.9842301525186521,
-          "mean_nrmse_std": 0.18406538671149533
-        },
-        {
-          "scenario": "truth",
-          "cost": 6.039587084215297,
-          "prediction_source": "recomputed",
-          "observation_count": 5,
-          "mean_correlation": 0.9842296878330347,
-          "mean_nrmse_std": 0.18153714213921374
-        }
-      ],
-      "parameter_error_ranges": {
-        "Cl": [
-          0.11502993207212567,
-          0.21001910235597984
-        ],
-        "Cl2e": [
-          0.06848875881333225,
-          0.17344957025665375
-        ]
-      }
     }
   }
 }

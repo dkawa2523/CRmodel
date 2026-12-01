@@ -149,18 +149,6 @@ def _read_windows(inverse_cfg: Dict[str, Any]) -> List[Dict[str, Any]]:
     return windows
 
 
-def load_windows(
-    case_cfg: Dict[str, Any],
-    inverse_cfg: Dict[str, Any],
-    *,
-    emission_kernel_inventory: Dict[str, Any],
-) -> List[Dict[str, Any]]:
-    """Read the registry and check the selected windows against the compiled case."""
-    windows = _read_windows(inverse_cfg)
-    _window_kernel_bindings(case_cfg, windows, emission_kernel_inventory)
-    return windows
-
-
 def select_windows_for_instrument(
     inst_cfg: Dict[str, Any],
     windows: List[Dict[str, Any]],
@@ -214,7 +202,7 @@ class ObjectiveOptions:
             uses_spectrum=mode not in RATIO_INFERENCE_MODES,
             auto_gain=gain,
             auto_offset=offset,
-            gain_scope=str(cfg.get("auto_gain_scope", "chord")),
+            gain_scope=str(cfg.get("auto_gain_scope", "observation")),
             baseline_mode=str(cfg.get("window_baseline_mode", "local_linear")),
             ratio_pairs=list(cfg.get("ratio_pairs", [])),
             gain_prior_weight=gain_prior_weight,
@@ -874,7 +862,10 @@ def _spectral_fit_records(
                     predicted=np.asarray(prepared.prediction, dtype=float).copy(),
                     sigma=(None if measurement.sigma is None else np.asarray(measurement.sigma, dtype=float).copy()),
                     used_for_fit=used_for_fit.copy(),
-                    pixel_status=None if measurement.pixel_status is None else measurement.pixel_status.copy(),
+                    pixel_status=(
+                        np.full(valid.shape, "valid")
+                        if measurement.pixel_status is None else measurement.pixel_status.copy()
+                    ),
                     pixel_width_nm=binding.pixel_width_nm.copy(),
                     detector_indices=binding.detector_indices.copy(),
                     valid_pixels=valid.copy(),

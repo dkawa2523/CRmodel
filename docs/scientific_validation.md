@@ -1,48 +1,40 @@
 # 計算の確認と科学的な適用範囲
 
-OESCRの結果は、指定したEEDF族、粒子密度、線形定常CR、幾何、装置応答に依存します。
-最適化の終了状態、測定の局所感度、独立データとの一致はそれぞれ別の判定です。
-実測に対するTe・neの推定精度を評価するには、対応する波長別スペクトル、装置応答、
-対象量の独立参照値と不確かさが必要です。現在の実測比較は下表の範囲を扱います。
+OESCRは、指定した電子エネルギー分布（EEDF）、粒子密度、反応と損失、幾何、装置応答を条件として、準位密度と観測スペクトルを求めます。逆解析で状態量を報告するときは、まず最適化の終了と比較の成立を確認し、次に対象量をその観測から局所的に分離できるかを調べます。実験での定量精度には、対応する条件・空間・時間範囲における独立参照値と不確かさが必要です。[結果の読み方](io_spec.md#inverse-outputs)
 
-| 確認 | 比較の範囲 | 再現手順と結果 |
-|---|---|---|
-| 解析解と保存則 | 線形CR、放射分岐、格子と検出器ビンの積分 | [CRの解析解](../tests/test_cr_analytic.py)、[発光と装置](../tests/test_spectral_sampling.py) |
-| 二バンド生成例 | 線比、actinometry、絶対強度による一変数の回復 | [二バンド例](../examples/use_cases/two_band/README.md) |
-| Ar/O₂、Ar/Cl₂の生成例 | 複数観測で共有するTe・neの回復と保留波長の予測 | [共通状態ベンチマーク](common_state_benchmark.md) |
-| 六カーネルArの生成例 | 広帯域スペクトルでの共有Teの回復と別励起カーネルの保留評価 | [六カーネルAr](../examples/benchmarks/ar_six_kernel_candidate/README.md) |
-| NF₃/Ar、Cl₂/Arの生成例 | 文献の運転条件と特徴を参考に生成した複数視線のスペクトル比較 | [生成ベンチマーク](../examples/benchmarks/README_benchmarks.md) |
-| 公開SPOESとBOSCHの測定値 | 同じ装置ビンでの反復差と、線窓面積の比較 | [SPOES](../examples/validation/yuk_2026_spoes/README.md)、[BOSCH](../examples/validation/sayyed_2025_bosch_oes/README.md) |
-| ALEXISのAr線比 | 独立プローブ値を固定した直接励起モデルの線比と同一上準位の分岐比 | [Ar線比](../examples/validation/williamson_2026_alexis/README.md) |
-| Ar CCPの4p準位密度 | OES由来の準位密度と、直接励起モデルが取り得る応答範囲 | [Ar準位密度](../examples/validation/tsagkaridis_2025_ar_ccp/README.md) |
+## 方程式と計算経路
 
-SPOESとBOSCHは測定値同士を比較します。ALEXISは一条件の相対線比を比較し、
-直接励起の線比では電子密度が相殺されます。Ar CCPは複数条件の準位密度を比較します。
+解析解との一致は、指定した式を計算できているかを確認します。線形定常CRは準位の生成・損失と放射分岐を、発光・装置の回帰は視線投影と検出器ビン積分における光量を照合します。入力が成立しない場合や監査の有無で判定が変わらないことも、既存の回帰が扱います。[CRの解析解](../tests/test_cr_analytic.py) · [発光と装置](../tests/test_spectral_sampling.py) · [監査の回帰](../tests/test_inverse_audit_boundary.py)
+
+電子密度の独立観測については、二領域を通る一視線の線積分で各領域が未分離となり、一領域の独立測定を加えると分離できる生成例があります。同じ回帰で、固定密度との照合が結果に残ることと、保存ケースの再読込を確認します。[標準プロジェクトの回帰](../tests/test_project_inline_inverse.py)
+
+## 生成データでの状態回復
+
+生成データでは、真値を固定して同じモデルの逆解析を評価できます。比較に使う観測、付与した誤差、保留範囲が決まっているため、数値経路と観測の情報量を切り分けられます。
+
+| 例 | 確認できること |
+|---|---|
+| [二帯域](../examples/use_cases/two_band/README.md) | 線比、actinometry、絶対強度の各経路で、既知の状態における一変数を回復する。 |
+| [Ar/O₂・Ar/Cl₂](common_state_benchmark.md) | 狭帯域の複数観測に共有する温度・密度を比較する。Ar/O₂は基準を満たし、Ar/Cl₂では収束後もパラメータと保留波長の回復基準に届かない。 |
+| [六カーネルAr](../examples/benchmarks/ar_six_kernel_candidate/README.md) | 二つの広帯域に共通する温度を回復し、共有上準位の分岐と別上準位の励起経路を分けて保留評価する。 |
+| [混合ガス](../examples/benchmarks/README_benchmarks.md) | 物理的な光子帯と原子線を持つ種パック、三殻五視線の順・逆解析が標準CLIでつながることを確認する。 |
+
+## 公開測定と照合できる量
+
+| データ | 比較の範囲と解釈 |
+|---|---|
+| [SPOES](../examples/validation/yuk_2026_spoes/README.md)・[BOSCH](../examples/validation/sayyed_2025_bosch_oes/README.md) | 測定同士を同じ装置ビンで比較し、反復差や背景補正後の線窓面積を評価する。 |
+| [ALEXISのAr線比](../examples/validation/williamson_2026_alexis/README.md) | 独立プローブ値を固定し、一条件の相対線比を直接励起モデルと照合する。上準位をまたぐ比と分岐比を個別に読む。この直接励起の線比では電子密度が相殺される。 |
+| [Ar CCPの4p準位密度](../examples/validation/tsagkaridis_2025_ar_ccp/README.md) | 公開OESから評価された準位密度を、直接励起モデルが取り得る応答の範囲と比較する。公開区間との交差と中心値との差を別々に評価する。 |
+
+現時点の公開比較からは、実測スペクトルを用いた電子温度・電子密度の回復精度は未確認です。その評価には、比較可能な波長ビン平均、装置応答、独立参照値を同じ条件で揃え、使う波長と判定基準を定めます。各比較に使った入力と実行手順は上表から確認できます。
 
 ## 生成データの維持
 
-固定の `measurements/` と `forward_truth/` は、真値ケースと乱数seedを持つ回帰入力です。
-観測演算を変更したときは生成候補を別ディレクトリで比較し、採用する入力と
-`fixture_hashes.yaml` のハッシュを合わせて確認します。
-
-```bash
-python scripts/build_benchmark_measurements.py
-python scripts/build_benchmark_measurements.py --two-band
-python scripts/run_common_state_benchmarks.py --generate-fixtures --out .local_outputs/common_state
-python scripts/check_benchmark_fixtures.py
-```
-
-`check_benchmark_fixtures.py` は指定した固定測定・真値CSVのハッシュを照合します。
-科学的な一致は各比較器が出力する指標と適用範囲で読みます。
+固定の `measurements/` と `forward_truth/` は、真値ケースと生成条件に対応する回帰入力です。観測演算を改訂したときは候補を別出力先に生成し、入力の採用後に `fixture_hashes.yaml` とCSVの一致を確認します。ハッシュが確認するのは入力の同一性です。科学的な一致は各比較器の判定を読みます。[生成とハッシュ照合の手順](../examples/benchmarks/README_benchmarks.md)
 
 ## 保存済みfitの採点と再計算
 
-標準の分析ツールは、最適化後の予測として `result.yaml` の保存スペクトルと目的値を読みます。
-初期・真値ケースの予測は現行モデルで計算します。最適化済みケースを同じパラメータのまま
-現行モデルで予測するには `--replay` を指定します。
+分析ツールは標準の `result.yaml` を入口に、最適化後の保存スペクトルと目的値を読みます。初期・真値ケースの予測は現行モデルで評価します。最適化済みケースを同じパラメータで評価し直す場合は `--replay` を指定します。出力には各予測の由来と比較条件が残ります。
 
-比較する分析は、共通の波長ビン、測定値、測定誤差、品質マスク、fitと保留の選択を使います。
-目的関数が異なる場合は、共通画素上のスペクトル誤差を比較します。出力は各予測の由来を示し、
-保存採点ではスペクトルCSVのハッシュを確認し、再計算では最適化済みケースの推定値を標準結果と照合します。
-背景支持が足りない線窓の面積とピークは欠測として扱います。
-[分析コマンド](../examples/benchmarks/README_benchmarks.md)
+採点では波長ビン、観測値、誤差、品質マスク、採用・保留の選択を揃えます。目的関数が異なる結果を比べるときは、共通画素上のスペクトル誤差を使います。線窓に背景を推定する画素が不足する場合、面積とピークは欠測として扱います。[分析コマンド](../examples/benchmarks/README_benchmarks.md)

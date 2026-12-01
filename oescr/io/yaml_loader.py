@@ -57,23 +57,19 @@ _ConfigLoader.add_implicit_resolver(
 
 _PATH_KEYS = {
     "file",
-    "files",
-    "files_glob",
     "yaml_file",
     "registry",
     "profile_file",
     "cross_section_file",
     "wavelength_grid_file",
     "covariance_file",
-    "covariance_files",
     "weights_file",
     "case",
     "inverse",
     "default_dir",
     "measurement_file",
-    "measurement_files",
 }
-_PATH_SUFFIXES = ("_file", "_files", "_path", "_yaml", "_yaml_file", "_registry")
+_PATH_SUFFIXES = ("_file", "_path", "_yaml", "_yaml_file", "_registry")
 _PATH_EXTENSIONS = {".yaml", ".yml", ".csv", ".json", ".txt", ".md", ".toml"}
 
 
@@ -136,11 +132,6 @@ def _rebase_relative_paths(obj: Any, from_base: Path, to_base: Path, key: str | 
             for k, v in obj.items()
         }
     if isinstance(obj, list):
-        if key in {"files", "measurement_files"}:
-            return [
-                _rebase_relative_paths(v, from_base=from_base, to_base=to_base, key="file")
-                for v in obj
-            ]
         return [_rebase_relative_paths(v, from_base=from_base, to_base=to_base, key=key) for v in obj]
     if isinstance(obj, str) and _should_rebase(key, obj):
         return _rebase_string_path(obj, from_base=from_base, to_base=to_base)

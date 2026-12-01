@@ -136,6 +136,8 @@ def test_profile_includes_exact_reference_even_at_small_coordinate_scale() -> No
     assert len(reference_rows) == 1
     assert reference_rows[0]["value"] == summary["reference"]["parameters"]["rate"]
     assert reference_rows[0]["delta_measurement_sum_squares"] == 0.0
+    assert summary["reference"]["parameters"]["rate"] == pytest.approx(2.2e-15, rel=1e-8, abs=0.0)
+    assert summary["reference"]["measurement_sum_squares"] < 1e-12
 
 
 def test_profile_rejects_non_finite_residual() -> None:

@@ -2,17 +2,17 @@ benchmark: ar_six_kernel_candidate
 interpretation: generated_self_consistency
 truth_te_eV: 4.0
 initial_te_eV: 2.5
-estimated_te_eV: 3.983263358736859
-relative_te_error: 0.004184160315785279
+estimated_te_eV: 3.983263173583034
+relative_te_error: 0.004184206604241458
 score_metrics:
   all:
-    standardized_rmse: 0.5124250503866034
+    standardized_rmse: 0.5124256234873765
     pixel_count: 234
   distinct_kernel_holdout:
-    standardized_rmse: 0.44576857692162064
+    standardized_rmse: 0.445768783987641
     pixel_count: 90
   branch_holdout:
-    standardized_rmse: 0.5499982384715693
+    standardized_rmse: 0.5499990012484618
     pixel_count: 144
 measurement_count: 6
 spectral_channel_count: 2

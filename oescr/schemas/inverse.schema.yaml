@@ -32,28 +32,14 @@ properties:
     minItems: 1
     items:
       type: object
-      required: [instrument_id]
+      required: [instrument_id, id, prediction_key, file]
       properties:
-        instrument_id: {type: string}
+        instrument_id: {type: string, minLength: 1}
         id: {type: string, minLength: 1}
-        ids:
-          type: array
-          items: {type: string, minLength: 1}
-          minItems: 1
-          uniqueItems: true
-        prediction_key:
-          type: string
-          minLength: 1
-          description: Forward prediction key; for files/files_glob it is shared by every resolved file.
-        prediction_keys:
-          type: array
-          description: Ordered forward prediction keys, one for each resolved file.
-          items: {type: string, minLength: 1}
-          minItems: 1
+        prediction_key: {type: string, minLength: 1}
         condition_id: {type: string, minLength: 1}
         state_group_id: {type: string, minLength: 1}
         view_id: {type: string, minLength: 1}
-        replicate_id: {type: string, minLength: 1}
         stage: {type: string, enum: [model_ready]}
         output_basis: {type: string, minLength: 1}
         output_unit: {type: string, minLength: 1}
@@ -65,17 +51,8 @@ properties:
             sha256: {type: string, pattern: '^[0-9a-fA-F]{64}$'}
           additionalProperties: false
         calibration_group_id: {type: string, minLength: 1}
-        file: {type: string}
-        files:
-          type: array
-          items: {type: string}
-          minItems: 1
-        files_glob: {type: string}
-        covariance_file: {type: string}
-        covariance_files:
-          type: array
-          items: {type: string}
-          minItems: 1
+        file: {type: string, minLength: 1}
+        covariance_file: {type: string, minLength: 1}
         feature_covariance:
           type: object
           required: [names, matrix]
@@ -94,10 +71,6 @@ properties:
                 items: {type: number}
           additionalProperties: false
       additionalProperties: false
-      oneOf:
-        - required: [file]
-        - required: [files]
-        - required: [files_glob]
   electron_density_observations:
     description: Independent, processed electron density observations of the same plasma state.
     type: array
@@ -129,7 +102,7 @@ properties:
           window_baseline_mode: {type: string, enum: [none, constant, local_linear]}
           auto_gain_fit: {type: boolean}
           auto_offset_fit: {type: boolean}
-          auto_gain_scope: {type: string, enum: [chord, instrument]}
+          auto_gain_scope: {type: string, enum: [observation, instrument]}
           gain_prior_weight: {type: number, minimum: 0}
           gain_prior_target: {type: number, exclusiveMinimum: 0}
           gain_prior_sigma_log10: {type: number, exclusiveMinimum: 0}

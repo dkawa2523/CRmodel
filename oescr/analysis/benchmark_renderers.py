@@ -52,9 +52,9 @@ def write_spectral_comparisons(path: Path, scenarios: dict[str, dict[str, Any]])
                             fit.predicted[index],
                             residual[index],
                             bool(fit.used_for_fit[index]),
-                            "" if fit.used_for_score is None else bool(fit.used_for_score[index]),
-                            "" if fit.pixel_width_nm is None else fit.pixel_width_nm[index],
-                            "" if fit.pixel_status is None else fit.pixel_status[index],
+                            bool(fit.used_for_score[index]),
+                            fit.pixel_width_nm[index],
+                            fit.pixel_status[index],
                         ]
                     )
 

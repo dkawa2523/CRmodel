@@ -1,160 +1,44 @@
 # Architecture
 
-The main workflow is project → case compilation → spectrum prediction →
-weighted residual → fit → standard result.
-The installed `oescr` command and `python -m oescr` share one small CLI in
-`oescr.cli`.
+OESCR predicts what a spectrometer would observe from a supplied plasma state and physical model. An inverse calculation uses the same forward calculation to find candidate values for selected, physically meaningful coefficients and to evaluate the observations' support for them. The installed `oescr` command and `python -m oescr` use the same CLI. Python callers can use the forward and inverse entry points in `oescr.api`.
 
-## Owners and dependency direction
+## System boundary
 
-| Responsibility | Owner |
-|---|---|
-| YAML includes, paths, compact-input normalization | `oescr.io` |
-| State, cross-section and emission-kernel records | `oescr.data` |
-| EEDF, reaction rates, linear CR, emission, wall/trapping equations | `oescr.physics` |
-| Line-of-sight weights | `oescr.geometry` |
-| Forward optical response, prediction basis, wavelength mapping, LSF and detector bins | `oescr.instrument` |
-| Static compilation and forward assembly | `oescr.forward` |
-| Prepared measurement binding, error weighting, optimization and optional audits | `oescr.inverse` |
-| Acquisition, wavelength and intensity calibration, measurement QC and uncertainty estimation | External instruments and data preparation |
-| Input packaging, benchmark evaluation and presentation | Source tools in `scripts/` and `oescr.analysis` |
+External measurement preparation establishes the wavelength axis, signal basis, quality status and uncertainty. External tools also handle native database conversion, device calibration and downstream learning. OESCR reads standard physical data and prepared observations, applies the supplied geometry and instrument response to predicted light, and compares the result in the same detector bins and units. The source distribution provides adapters and benchmark tools alongside the calculation package. [Input and output specification](io_spec.md)
 
-Workflows point toward their calculation dependencies. Peer physics, geometry
-and instrument modules remain independent; configuration infrastructure does
-not import forward/inverse workflows. Import Linter checks these boundaries.
-The public `oescr.api` re-exports useful components for independent use.
-The wheel contains the calculation library and CLI. The source distribution
-also provides the packaging and evaluation tools.
-
-## Measurement and prediction boundary
-
-Acquisition and calibration establish the observed wavelength axis, signal
-basis and units, valid-pixel status, and any supplied measurement uncertainty.
-OESCR accepts the resulting detector-bin averages directly in
-`inverse.measurements`. An optional source adapter assembles standard CSV
-and YAML from an existing prepared export and records source identity.
-
-The forward instrument applies supplied throughput and response parameters to
-predicted radiance, maps wavelengths, applies the LSF, and integrates into the
-native detector bins. The instrument's `calibration` configuration declares
-the basis and dimensional transform of that prediction. Throughput and
-wavelength mapping represent the effects present in the supplied observations.
-The inverse checks compatible measurement metadata and uses the supplied
-uncertainty in the residual. With an unresolved absolute scale, relative shape
-and declared ratios can be evaluated under the corresponding response assumptions.
-
-## Configuration boundary
-
-`load_yaml` merges includes, rebases file references and measurement globs,
-and expands `${THIS_DIR}`. Duplicate keys within a mapping are errors.
-Plain scientific notation is numeric; quoted
-identifiers and hashes remain strings. Normalization expands species packs,
-parameter groups and measurement bindings. JSON Schema owns public structure;
-semantic checks own cross-references and physical consistency; plugins own
-their local settings. Normalization consumes `parameter_groups` and expands
-measurement lists/globs once into one `file`, `id`, and `prediction_key` per
-observation, with any paired `covariance_file`. The loader reads these records
-without repeating glob expansion. Normalized dumps can be loaded again without
-duplicating parameters, and exported paths are rebased to the output directory.
-
-Measurement identity and prediction identity differ. Each observation has its
-own `id` and binds explicitly to a `prediction_key`; repeated observations may
-share one prediction. Case-side instrument IDs name the observation channels,
-even when two channels reuse the same instrument definition file. Effective
-IDs are checked for uniqueness after loading.
-
-## Compilation and repeated execution
-
-`compile_case` owns pack expansion, structural and semantic validation, and
-construction of `CompiledCase`. The compiled object owns state records,
-energy and wavelength grids, rates and CR objects, intrinsic profiles,
-instruments, emission-kernel inventory and the observation plan.
-The plan owns its static input and chosen plugin implementations. Configuration
-and result inspection use copies of editable inputs and outputs. Geometry
-prepares a single projection matrix and its weight unit. The density resolver
-owns the names, their input origins and the values supplied to each zone.
-Referenced cross-section tables are loaded here into the same library used
-for rates. The instrument schema is shared between inline and external
-definitions. The compiled `InstrumentSpec` owns the prediction response and
-output transform. Inverse preparation obtains observation keys without predicting
-spectra.
+## Execution flow
 
 ```text
-project / YAML fragments
-    → load and normalize → compile_case → CompiledCase
-    → runtime plasma state → EEDF / rates / CR / emission
-    → geometry → incident throughput / dimensional conversion
-    → wavelength mapping / LSF → gain / baseline → detector bins
-    → selected, whitened measurement residual → bounded fit
-    → result.yaml → optimized case, detector spectra, optional audit
+project and referenced inputs
+    → load and prepare case → CompiledCase
+    → evaluate plasma state → EEDF, rates, CR populations, intrinsic emission
+    → project sightlines → instrument response → detector-bin prediction
+        forward → state and prediction manifest
+        inverse → prepared measurement residual → update fitted coefficients
+                → final state, comparison, convergence and support
 ```
 
-Intrinsic profiles have coverage-independent normalization. Instrument
-observation keeps enough resolution to represent them before detector-bin
-integration. Chords are processed as a batch along the wavelength axis, sharing
-the same optical response and FFT kernel calculation. Static changes trigger compilation; changes to supported runtime
-state sections may reuse the plan. The inverse hot path calls
-`predict_spectra`, while `predict` additionally constructs audit diagnostics.
-Hard validity failures, including singular CR systems and invalid densities,
-apply on both paths. The selected electron-driven processes require an explicit
-electron density. Active thermal wall loss requires a characteristic length or
-chamber dimensions. Reusing the static plan still checks zone counts and density
-ownership. Final CLI and fit reporting use `predict_state()` to collect the fitted
-or supplied state, the actual energy PDF, and spectra in the same evaluation.
+The project chooses a case and optionally an inverse configuration. `validate` and `run` share task selection and preparation. The forward task compiles the case. The inverse task additionally prepares parameter paths, bounds, observation bindings, masks, uncertainty and the comparison objective in `InverseSolver`. Once prepared, a fit uses the same measurement order, detector bins and comparison definition across trial states. A successful preparation establishes that the task inputs are ready for evaluation. The model and comparison can still fail for individual candidate states. [Project and result contracts](io_spec.md)
 
-## Inverse and result boundary
+The prepared case holds state and reaction records, numerical grids, emitted profiles, instrument responses and the observation plan. Compatible updates to plasma densities, residual densities and EEDF coefficients reuse the compiled structure. Changes outside that compatibility boundary, such as a change to gas conditions, geometry or transition data, rebuild the relevant case plan. The fit keeps numerical discretization and measured detector grids fixed. Case-data editing and fitting have different purposes: changing the set of physical pathways calls for new preparation, including checking any window bindings.
 
-`inverse.window_policy` owns fit/score wavelength selection.
-`inverse.measurements` owns valid-pixel masks, noise whitening, and propagation
-of declared shared scale uncertainty into the fit. `instrument` provides the
-detector-bin optical prediction separately from the fixed baseline in that case.
-`inverse.objectives` binds these predictions to measurement pixels, prepares
-the fit and score selections and the measured features, and assembles the
-residual. Ratio inference requires a contributing measured ratio. The same
-solver preparation checks active terms, parameter destinations and starting
-conditions for `validate` and `run`. A case evaluated against prepared
-spectroscopic windows must preserve their physical bindings. Detector bins
-and measurement support are fixed within one fit. Optional independent
-electron-density observations use a zone or path-length projection with
-supplied standard uncertainty. Their residuals contribute to the fit and
-measurement sensitivity on the same rows, with geometry held fixed.
-In relative spectrum fits, automatic gain and offset are estimated with the
-same objective.
+`predict_spectra()` is used for repeated forward evaluation. `predict_state()` collects the spectra and the actual final state, including the EEDF and solved populations. An explicit audit records additional details from that same calculation, such as reaction contributions. Ordinary and audited evaluation enforce the same physical-domain and solvability checks. Inverse output also records convergence and whether the final comparison is defined. Measurement support is evaluated using measurement residuals. [Numerical methods](numerics_and_inverse.md) · [Result manifests](io_spec.md#inverse-outputs)
 
-`inverse.optimize` owns the optimization sequence. `inverse.identifiability`
-computes measurement sensitivity and `inverse.use_cases` translates it into
-per-target result status. `inverse.reporting` writes
-the standard result for both project and direct CLI entry points. Both
-writers publish a manifest after the referenced files have been written.
-The benchmark analyzer reads saved fit spectra and uses an explicit replay
-operation when recomputing the fit case. Both paths use the standard detector
-indices and score selection. The analyzer exports CSV, YAML and a Markdown
-report. Runners may add a small summary of benchmark-specific metrics.
-The common-state runner reads committed synthetic fixtures by default and
-writes under `--out`. Fixture regeneration is an explicit separate option.
+## Responsibility boundaries
 
-SVD identifiability uses measurement residuals only. Explicit nuisance columns
-are projected out; already profiled corrections are not counted twice.
-Economy SVD avoids a square allocation in pixel space for tall Jacobians.
-Profiles consume a measurement-residual callback and parameter bounds; Laplace
-curvature uses the full objective and remains conditional on its assumptions.
-The ordinary fit evaluates local support once at the final point. A detailed
-audit reuses that calculation within the run and links the existing forward
-physical trace to the fitted case. Persisted audit sidecars are read on request.
+| Question | Owner |
+| --- | --- |
+| Can a file be loaded and its public shape recognized? | `io` and JSON Schema load references, normalize shorthand, and check structure. `data` owns physical records and provenance. |
+| Can the selected case and comparison be prepared? | `forward.compiled` binds static physics and the observation plan. Inverse preparation in `inverse.optimize` connects parameter paths, observations and predictions. |
+| Can a selected equation be evaluated at this state? | The selected model owns the domain and units for its equation. `physics` provides EEDF, densities, rates, CR, emission and wall/trapping terms. The CR solver judges whether a finite steady state satisfies the balance. |
+| How does the light reach the detector and what does its output mean? | `geometry` supplies projection weights. `instrument` applies supplied response, dimensional transform and the detector operator. `forward` connects the components. |
+| Which measurements enter the objective and what do they support? | `inverse.measurements` supplies valid pixels and error operators. `inverse.window_policy` and `inverse.objectives` choose rows and construct residuals. `inverse.identifiability` and `inverse.use_cases` interpret local sensitivity. |
+| Where do results and evidence come from? | Forward and inverse writers publish the manifest and files from the completed evaluation. `analysis` and source runners read those results for defined comparisons. |
 
-## Extension and maintenance
+Independent electron-density observations have a specific operator for a single model zone or known path lengths through zones. They share the inverse comparison and sensitivity calculation with OES where they depend on fitted densities. The supported boundary, including fixed-state comparisons, is defined under [inverse inputs](io_spec.md#inverse-yaml).
 
-Use data and YAML when an equation already exists. Register a plugin when the
-calculation changes; avoid a new central workflow branch for each model kind.
-See [data extension](extension_workflow.md) and [plugin interfaces](plugin_interfaces.md).
+Dependencies point from workflows to their calculations. `physics`, `geometry` and `instrument` remain peer modules. `forward` combines them, `inverse` calls forward prediction, and analysis tools use the workflow outputs. Configuration infrastructure stays independent of forward and inverse workflows. Import Linter checks these package boundaries.
 
-Reaction order and coefficient units belong to `physics.cr_processes`.
-The forward instrument owns prediction conversion, `inverse.measurements`
-owns measurement error weighting, and reporting modules serialize the result.
-Optional diagnostics inspect those calculations. Source-only evaluation tools
-check data provenance and compare predictions with the available observations.
+## Changing the model
 
-A focused test should cover the behavior at the changed boundary. Add an
-analytic or conservation check when an equation or emitted quantity changes.
-Avoid parallel implementations, new generic contract layers, or tests whose
-only purpose is to freeze private object layout.
+Use a data pack or case edit to select physical inputs when the equation already exists. A different equation belongs with its calculation and existing extension point. A different coupling between unknown populations may require a different solver and its own physical acceptance conditions. Check a change at the boundary that owns its meaning, then use a maintained workflow to confirm the connection. [Data extension](extension_workflow.md) · [Plugin interfaces](plugin_interfaces.md) · [Developer guide](developer_guide.md)

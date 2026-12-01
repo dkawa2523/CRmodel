@@ -39,24 +39,25 @@ class _ConstantBaseline(BaselinePlugin):
 
 class _PolynomialBaseline(BaselinePlugin):
     kind = "polynomial"
-    description = "Polynomial baseline referenced to the mean wavelength of the grid."
+    description = "Polynomial detector baseline about a fixed reference wavelength."
     config_schema = {
         "type": "object",
-        "required": ["kind", "coefficients"],
+        "required": ["kind", "coefficients", "reference_nm"],
         "properties": {
             "kind": {"const": "polynomial"},
             "coefficients": {"type": "array", "items": {"type": "number"}, "minItems": 1},
+            "reference_nm": {"type": "number", "exclusiveMinimum": 0},
         },
         "additionalProperties": False,
     }
 
     def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
-        if not np.isfinite(np.asarray(cfg["coefficients"], dtype=float)).all():
+        if not np.isfinite(np.asarray([*cfg["coefficients"], cfg["reference_nm"]], dtype=float)).all():
             raise ValueError("Instrument baseline coefficients must be finite.")
 
     def evaluate(self, cfg: Mapping[str, Any], wavelength_nm: np.ndarray) -> np.ndarray:
         coeffs = list(cfg["coefficients"])
-        x = wavelength_nm - wavelength_nm.mean()
+        x = wavelength_nm - float(cfg["reference_nm"])
         y = np.zeros_like(wavelength_nm)
         for p, c in enumerate(coeffs):
             y += float(c) * (x ** p)

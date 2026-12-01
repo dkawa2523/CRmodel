@@ -1,8 +1,10 @@
 # Plugin interfaces
 
-Use a plugin to add an equation or observation operator. Add spectroscopic
-inputs through a pack when the calculation already exists. The registries are
-available from `oescr.api`. [Data extension](extension_workflow.md)
+Use the calculation-specific registry when extending the equation for a rate,
+distribution, loss, emission profile, geometry or optical response. The
+registries are available from `oescr.api`. The normal execution path loads
+the chosen plugin from configuration and supplies its model inputs.
+[Data extension](extension_workflow.md) · [Architecture](architecture.md)
 
 ## Core contract
 
@@ -25,6 +27,10 @@ Outer case/instrument schemas validate common envelope fields. Registered
 geometry, EEDF, reaction-rate, band, trapping, wall, throughput, LSF, and
 baseline plugins then validate their own local configuration. Geometry,
 reaction-rate, and EEDF plugins are covered by end-to-end YAML tests.
+For an extension outside these interfaces, identify the affected inputs and
+calculations first. For example, the geometry contract returns a projection
+matrix, and the built-in density observation operator is prepared by the
+inverse workflow.
 
 ## Built-in plugin groups
 
@@ -128,14 +134,22 @@ processes and molecular bands that use a reaction-rate plugin.
 Profile method:
 
 ```python
-profile(cfg, band, wavelength_nm) -> np.ndarray
+profile(cfg, band, wavelength_nm, *, native_profile) -> np.ndarray
 ```
+
+Compilation supplies a loaded native contour for tabulated profiles and `None`
+for analytic profiles. Grid preparation and profile evaluation use the same
+loaded table; profile evaluation does not reopen its source file.
 
 Emitter method:
 
 ```python
-emissivity(cfg, band, wavelength_nm, external_densities, eedf_pdf, rate_calc) -> np.ndarray
+emissivity(cfg, band, wavelength_nm, external_densities, eedf_pdf, rate_calc, *, profile) -> np.ndarray
 ```
+
+`profile` is the compiled, coverage-independent contour. Emitter plugins use
+this array directly and return `PHYSICAL_EMISSION_BASIS` spectral radiant power.
+There is one emission method for repeated prediction and final audit.
 
 ### Trapping plugins
 
@@ -183,12 +197,20 @@ Spectral shaping belongs to the emission or instrument model.
 - `LSF_PLUGINS` in `oescr.instrument.lsf`
 - `BASELINE_PLUGINS` in `oescr.instrument.baseline`
 
-The default LSF preparation uses `kernel(spec, dx_nm)`. The kernel is an
-odd-length, finite, nonnegative array with unit sum and zero displacement at
-its middle sample. Throughput and gain set the signal scale. The built-in
-Voigt prepares a response directly from the full profile and modeled source
-blocks. Its standalone `kernel()` still returns a finite centered array for
-callers that explicitly need that representation.
+Throughput plugins can provide `max_step_nm(cfg)` when their wavelength
+variation requires finer sampling than detector bins and LSF widths. The
+tabulated implementation resolves its native knot spacing. Polynomial baselines
+use a fixed `reference_nm`, defaulted once to the native detector-grid mean;
+padding, source coverage and wavelength refinement do not change that reference.
+
+LSF plugins implement `padding_radius_nm(spec, dx_nm)` and
+`prepare(spec, source, target, shift_nm)`. Preparation returns an object with
+`apply(values)` operating along the last wavelength axis. Redistribution
+preserves the modeled optical quantity before clipping to detector coverage;
+throughput and gain set the scale. The Gaussian implementation prepares a
+centered normalized convolution. Voigt uses its full profile and source blocks,
+including wings outside the detector coverage, without finite-kernel
+renormalization.
 
 Plugin schema validator objects are cached. Case compilation binds the
 implementations it uses and prepares the geometry and instrument response.

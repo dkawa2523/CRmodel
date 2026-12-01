@@ -44,7 +44,6 @@ _REQUIRED_OBSERVATION_FIELDS = (
     "condition_id",
     "state_group_id",
     "view_id",
-    "replicate_id",
     "output_basis",
     "output_unit",
     "calibration_reference",
@@ -458,7 +457,6 @@ def _measurement_document(contract: PackageContract) -> dict[str, Any]:
         "condition_id": observation["condition_id"],
         "state_group_id": observation["state_group_id"],
         "view_id": observation["view_id"],
-        "replicate_id": observation["replicate_id"],
         "stage": "model_ready",
         "file": _portable_path(contract.spectrum_path, contract.measurement_path.parent),
         "calibration_artifact": {

@@ -13,7 +13,7 @@ from oescr.inverse.reporting import write_fit_result
 from oescr.io.yaml_loader import load_yaml, save_yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-NF3_BENCHMARK = ROOT / "examples" / "benchmarks" / "nf3_ar_ccp_clean_2023"
+BENCHMARK = ROOT / "examples" / "benchmarks" / "common_state_ar_o2"
 
 
 def test_ratio_comparison_distinguishes_undefined_prediction_from_missing_measurement() -> None:
@@ -43,8 +43,8 @@ def test_benchmark_report_generation_writes_expected_artifacts(tmp_path: Path) -
     note = previous_analysis / "plots" / "user_note.txt"
     note.write_text("retain this note", encoding="utf-8")
     solver = InverseSolver.from_yaml(
-        NF3_BENCHMARK / "case_init.yaml",
-        NF3_BENCHMARK / "inverse.yaml",
+        BENCHMARK / "case_init.yaml",
+        BENCHMARK / "inverse.yaml",
     )
     x_initial = solver.params.initial_vector(solver.case_cfg)
     residual, details = solver.evaluate_case(solver.case_cfg)
@@ -64,7 +64,7 @@ def test_benchmark_report_generation_writes_expected_artifacts(tmp_path: Path) -
     )
 
     output_directory = analyze_one(
-        NF3_BENCHMARK,
+        BENCHMARK,
         str(result_directory),
         "analysis",
     )
@@ -101,21 +101,22 @@ def test_benchmark_report_generation_writes_expected_artifacts(tmp_path: Path) -
     assert float(first["pixel_width_nm"]) > 0.0
     assert first["pixel_status"] == "valid"
 
-    replay_directory = analyze_one(NF3_BENCHMARK, str(result_directory), "replay", replay=True)
+    replay_directory = analyze_one(BENCHMARK, str(result_directory), "replay", replay=True)
     before = load_yaml(replay_directory / "analysis_summary.yaml")
     assert next(row for row in before["scenario_summary"] if row["scenario"] == "opt")["cost"] == pytest.approx(cost)
     manifest = load_yaml(result_directory / "result.yaml")
     case_path = result_directory / manifest["case_opt"]
     case = load_yaml(case_path)
-    band = next(band for band in case["bands"] if band["id"] == "F704")
-    band["amplitude_scale"] = 2.0 * float(band.get("amplitude_scale", 1.0))
+    reaction = case["reactions"][0]
+    reaction.pop("cross_section_file")
+    reaction["coefficient_m3_s"] = 0.0
     save_yaml(case, case_path)
 
-    saved_again = analyze_one(NF3_BENCHMARK, str(result_directory), "analysis")
+    saved_again = analyze_one(BENCHMARK, str(result_directory), "analysis")
     after_saved = load_yaml(saved_again / "analysis_summary.yaml")
     assert after_saved["scenario_summary"] == summary["scenario_summary"]
 
-    analyze_one(NF3_BENCHMARK, str(result_directory), "replay", replay=True)
+    analyze_one(BENCHMARK, str(result_directory), "replay", replay=True)
     after_replay = load_yaml(replay_directory / "analysis_summary.yaml")
     replayed = next(row for row in after_replay["scenario_summary"] if row["scenario"] == "opt")
     assert replayed["prediction_source"] == "recomputed"
@@ -125,4 +126,4 @@ def test_benchmark_report_generation_writes_expected_artifacts(tmp_path: Path) -
     with spectrum_path.open("ab") as stream:
         stream.write(b"\n")
     with pytest.raises(ValueError, match="differs from the published fit"):
-        analyze_one(NF3_BENCHMARK, str(result_directory), "analysis")
+        analyze_one(BENCHMARK, str(result_directory), "analysis")

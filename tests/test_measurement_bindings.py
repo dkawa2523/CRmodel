@@ -46,178 +46,49 @@ def _measurement(measurement_id: str, prediction_key: str, intensity) -> Measure
     )
 
 
-def test_legacy_bindings_are_normalized_once_per_instrument(tmp_path) -> None:
-    config: dict[str, Any] = {
-        "__base_dir__": str(tmp_path),
-        "measurements": [
-            {"instrument_id": "uvvis", "file": "first.csv"},
-            {
-                "instrument_id": "uvvis", "files": ["second.csv", "third.csv"],
-                "covariance_files": ["second_cov.csv", "third_cov.csv"],
-            },
-            {"instrument_id": "other", "file": "only.csv"},
-        ],
-    }
-
-    normalized = normalize_measurement_bindings(config)
-
-    assert normalized[0]["prediction_key"] == "chord_0"
-    assert [item["prediction_key"] for item in normalized] == ["chord_0", "chord_1", "chord_2", "chord_0"]
-    assert len({item["id"] for item in normalized}) == 4
-    assert all("file" in item and "files" not in item for item in normalized)
-    assert [item["covariance_file"] for item in normalized[1:3]] == [
-        str((tmp_path / name).resolve()) for name in ("second_cov.csv", "third_cov.csv")
-    ]
-    config["measurements"][1]["covariance_files"] = ["only_one.csv"]
-    with pytest.raises(ValueError, match="same number and order"):
-        normalize_measurement_bindings(config)
-    config["measurements"] = normalized
-    assert normalize_measurement_bindings(config) == normalized
-
-
-def test_legacy_measurement_id_does_not_depend_on_checkout_path(tmp_path) -> None:
-    first = normalize_measurement_bindings(
-        {
-            "__base_dir__": str(tmp_path / "checkout_a"),
-            "measurements": [{"instrument_id": "uvvis", "file": "measurements/run.csv"}],
-        }
-    )
-    second = normalize_measurement_bindings(
-        {
-            "__base_dir__": str(tmp_path / "checkout_b"),
-            "measurements": [{"instrument_id": "uvvis", "file": "measurements/run.csv"}],
-        }
-    )
-
-    assert first[0]["id"] == second[0]["id"]
-
-
-def test_explicit_bindings_allow_replicates_for_one_prediction(tmp_path) -> None:
-    for name, scale in (("repeat_a.csv", 1.0), ("repeat_b.csv", 1.1)):
-        (tmp_path / name).write_text(
-            f"wavelength_nm,intensity,sigma\n500.0,{scale},0.1\n501.0,{2.0 * scale},0.1\n502.0,{3.0 * scale},0.1\n",
-            encoding="utf-8",
-        )
+def test_explicit_bindings_keep_identity_and_resolve_paths_once(tmp_path) -> None:
     inverse = {
         "__base_dir__": str(tmp_path),
         "measurements": [
             {
-                "instrument_id": "uvvis",
-                "files": ["repeat_a.csv", "repeat_b.csv"],
-                "ids": ["repeat-a", "repeat-b"],
-                "prediction_keys": ["chord_0", "chord_0"],
-            }
+                "instrument_id": "uvvis", "id": "repeat-a", "prediction_key": "chord_0",
+                "file": "repeat_a.csv", "covariance_file": "repeat_a_cov.csv",
+            },
+            {
+                "instrument_id": "uvvis", "id": "repeat-b", "prediction_key": "chord_0",
+                "file": "repeat_b.csv",
+            },
         ],
     }
+    normalized = normalize_measurement_bindings(inverse)
+    assert [(item["id"], item["prediction_key"]) for item in normalized] == [
+        ("repeat-a", "chord_0"), ("repeat-b", "chord_0"),
+    ]
+    assert normalized[0]["file"] == str((tmp_path / "repeat_a.csv").resolve())
+    assert normalized[0]["covariance_file"] == str((tmp_path / "repeat_a_cov.csv").resolve())
+    assert normalize_measurement_bindings({**inverse, "measurements": normalized}) == normalized
 
-    loaded = load_canonical_measurements({**inverse, "measurements": normalize_measurement_bindings(inverse)}, {})["uvvis"]
 
+@pytest.mark.parametrize("field", ["id", "prediction_key", "file"])
+def test_binding_requires_explicit_identity_and_source(tmp_path, field: str) -> None:
+    item = {"instrument_id": "uvvis", "id": "observation", "prediction_key": "chord_0", "file": "a.csv"}
+    item.pop(field)
+    with pytest.raises(ValueError, match=f"requires a non-empty '{field}'"):
+        normalize_measurement_bindings({"__base_dir__": str(tmp_path), "measurements": [item]})
+
+
+def test_explicit_bindings_allow_repeated_observations_of_one_prediction(tmp_path) -> None:
+    items = []
+    for name, scale in (("repeat-a", 1.0), ("repeat-b", 1.1)):
+        path = tmp_path / f"{name}.csv"
+        path.write_text(
+            f"wavelength_nm,intensity,sigma\n500.0,{scale},0.1\n501.0,{2 * scale},0.1\n502.0,{3 * scale},0.1\n",
+            encoding="utf-8",
+        )
+        items.append({"instrument_id": "uvvis", "id": name, "prediction_key": "chord_0", "file": str(path)})
+    loaded = load_canonical_measurements({"measurements": items}, {})["uvvis"]
     assert [measurement.id for measurement in loaded] == ["repeat-a", "repeat-b"]
     assert [measurement.prediction_key for measurement in loaded] == ["chord_0", "chord_0"]
-
-
-@pytest.mark.parametrize(
-    "measurement_source",
-    [
-        {"files": ["repeat_a.csv", "repeat_b.csv"]},
-        {"files_glob": "repeat_*.csv"},
-    ],
-)
-def test_plural_bindings_broadcast_one_shared_prediction_key(
-    tmp_path,
-    measurement_source: dict[str, Any],
-) -> None:
-    for name in ("repeat_a.csv", "repeat_b.csv"):
-        (tmp_path / name).write_text(
-            "wavelength_nm,intensity,sigma\n500.0,1.0,0.1\n501.0,2.0,0.1\n502.0,3.0,0.1\n",
-            encoding="utf-8",
-        )
-    inverse = {
-        "__base_dir__": str(tmp_path),
-        "measurements": [
-            {
-                "instrument_id": "uvvis",
-                **measurement_source,
-                "ids": ["repeat-a", "repeat-b"],
-                "prediction_key": "chord_0",
-            }
-        ],
-    }
-
-    normalized = normalize_measurement_bindings(inverse)
-    loaded = load_canonical_measurements({**inverse, "measurements": normalized}, {})["uvvis"]
-
-    assert [item["prediction_key"] for item in normalized] == ["chord_0", "chord_0"]
-    assert all("prediction_keys" not in item and "files_glob" not in item for item in normalized)
-    assert [measurement.prediction_key for measurement in loaded] == ["chord_0", "chord_0"]
-
-
-def test_plural_bindings_reject_shared_and_ordered_prediction_keys_together(tmp_path) -> None:
-    inverse = {
-        "__base_dir__": str(tmp_path),
-        "measurements": [
-            {
-                "instrument_id": "uvvis",
-                "files": ["repeat_a.csv", "repeat_b.csv"],
-                "prediction_key": "chord_0",
-                "prediction_keys": ["chord_0", "chord_0"],
-            }
-        ],
-    }
-
-    with pytest.raises(ValueError, match="either one shared prediction_key.*not both"):
-        normalize_measurement_bindings(inverse)
-
-
-def test_legacy_and_explicit_equivalent_bindings_produce_same_residual(tmp_path) -> None:
-    for name, values in (("left.csv", [1.1, 1.9, 4.2]), ("right.csv", [3.8, 2.2, 0.9])):
-        rows = "\n".join(
-            f"{wavelength},{intensity},1.0" for wavelength, intensity in zip([500.0, 501.0, 502.0], values, strict=True)
-        )
-        (tmp_path / name).write_text(
-            f"wavelength_nm,intensity,sigma\n{rows}\n",
-            encoding="utf-8",
-        )
-    legacy = {
-        "__base_dir__": str(tmp_path),
-        "measurements": [{"instrument_id": "uvvis", "files": ["left.csv", "right.csv"]}],
-    }
-    canonical_entries = normalize_measurement_bindings(legacy)
-    explicit = {
-        "__base_dir__": str(tmp_path),
-        "measurements": [
-            {
-                "instrument_id": "uvvis",
-                "files": ["left.csv", "right.csv"],
-                "ids": [item["id"] for item in canonical_entries],
-                "prediction_keys": ["chord_0", "chord_1"],
-            }
-        ],
-    }
-    wavelength = np.asarray([500.0, 501.0, 502.0])
-    model = _BoundPredictionModel(
-        {
-            "chord_0": {"wavelength_nm": wavelength, "intensity": np.asarray([1.0, 2.0, 4.0])},
-            "chord_1": {"wavelength_nm": wavelength, "intensity": np.asarray([4.0, 2.0, 1.0])},
-        }
-    )
-    inverse = {
-        "fit": {
-            "objective": {
-                "auto_gain_fit": False,
-                "auto_offset_fit": False,
-            }
-        }
-    }
-
-    legacy_measurements = load_canonical_measurements({**legacy, "measurements": canonical_entries}, {})
-    explicit_measurements = load_canonical_measurements(
-        {**explicit, "measurements": normalize_measurement_bindings(explicit)}, {},
-    )
-    legacy_residual, _ = model.evaluate(inverse, legacy_measurements["uvvis"])
-    explicit_residual, _ = model.evaluate(inverse, explicit_measurements["uvvis"])
-
-    assert np.array_equal(legacy_residual, explicit_residual)
 
 
 def test_objective_is_invariant_to_measurement_order() -> None:

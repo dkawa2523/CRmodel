@@ -7,7 +7,7 @@ from copy import deepcopy
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .provenance import file_sha256
+from .cross_section_db import CrossSectionLibrary
 
 EVIDENCE_STATUSES = (
     "illustrative",
@@ -56,28 +56,9 @@ def _index_by_id(items: Sequence[Mapping[str, Any]], section: str) -> dict[str, 
     return indexed
 
 
-def _artifact_path(case_cfg: Mapping[str, Any], reaction: Mapping[str, Any], process_id: str) -> Path:
-    path_value = reaction.get("cross_section_file")
-    if path_value is None:
-        rate_model = reaction.get("rate_model")
-        if isinstance(rate_model, Mapping):
-            path_value = rate_model.get("cross_section_file")
-    if path_value is None:
-        raise EmissionKernelError(
-            f"Emission-kernel process artifact '{process_id}' has no cross_section_file to verify."
-        )
-
-    path = Path(str(path_value))
-    if not path.is_absolute():
-        path = Path(str(case_cfg.get("__base_dir__", "."))) / path
-    path = path.resolve()
-    if not path.is_file():
-        raise EmissionKernelError(f"Emission-kernel process artifact '{process_id}' file does not exist: {path}")
-    return path
-
-
 def _compile_artifacts(
     case_cfg: Mapping[str, Any],
+    cross_sections: CrossSectionLibrary,
     kernel_id: str,
     process_ids: list[str],
     reactions: Mapping[str, Mapping[str, Any]],
@@ -106,7 +87,20 @@ def _compile_artifacts(
             raise EmissionKernelError(
                 f"Emission kernel '{kernel_id}' process artifact '{process_id}' requires a 64-digit hexadecimal sha256."
             )
-        actual = file_sha256(_artifact_path(case_cfg, reactions[process_id], process_id))
+        reaction = reactions[process_id]
+        path_value = reaction.get("cross_section_file")
+        if path_value is None:
+            rate_model = reaction.get("rate_model")
+            if isinstance(rate_model, Mapping):
+                path_value = rate_model.get("cross_section_file")
+        if path_value is None:
+            raise EmissionKernelError(
+                f"Emission-kernel process artifact '{process_id}' has no cross_section_file to verify."
+            )
+        path = Path(str(path_value))
+        if not path.is_absolute():
+            path = Path(str(case_cfg.get("__base_dir__", "."))) / path
+        actual = cross_sections.load(path).sha256
         if actual != expected:
             raise EmissionKernelError(
                 f"Emission kernel '{kernel_id}' process artifact '{process_id}' SHA-256 mismatch: "
@@ -152,6 +146,7 @@ def _validate_transition_references(
 
 def _compile_evidence(
     case_cfg: Mapping[str, Any],
+    cross_sections: CrossSectionLibrary,
     kernel_id: str,
     process_ids: list[str],
     reactions: Mapping[str, Mapping[str, Any]],
@@ -170,6 +165,7 @@ def _compile_evidence(
         raise EmissionKernelError(f"Emission kernel '{kernel_id}' evidence.limitations must be an array.")
     normalized_artifacts = _compile_artifacts(
         case_cfg,
+        cross_sections,
         kernel_id,
         process_ids,
         reactions,
@@ -196,6 +192,7 @@ def _compile_evidence(
 
 def _compile_kernel_record(
     case_cfg: Mapping[str, Any],
+    cross_sections: CrossSectionLibrary,
     index: int,
     raw_record: Any,
     existing_kernel_ids: set[str],
@@ -229,6 +226,7 @@ def _compile_kernel_record(
         "pathway": pathway,
         "evidence": _compile_evidence(
             case_cfg,
+            cross_sections,
             kernel_id,
             process_ids,
             reactions,
@@ -237,8 +235,10 @@ def _compile_kernel_record(
     }
 
 
-def compile_emission_kernel_inventory(case_cfg: Mapping[str, Any]) -> dict[str, Any]:
-    """Validate emission-kernel references and return their provenance records."""
+def compile_emission_kernel_inventory(
+    case_cfg: Mapping[str, Any], cross_sections: CrossSectionLibrary,
+) -> dict[str, Any]:
+    """Validate references and hashes against the numerical cross-section snapshots."""
 
     declarations = case_cfg.get("emission_kernels", [])
     if not declarations:
@@ -253,6 +253,7 @@ def compile_emission_kernel_inventory(case_cfg: Mapping[str, Any]) -> dict[str, 
     for index, raw_record in enumerate(declarations):
         record = _compile_kernel_record(
             case_cfg,
+            cross_sections,
             index,
             raw_record,
             kernel_ids,

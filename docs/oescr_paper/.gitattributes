@@ -1,2 +1,2 @@
-# Preserve byte-for-byte hashes in the evidence and delivery manifests.
+# Preserve the bytes of the manuscript, stored benchmark evidence and figures.
 * -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

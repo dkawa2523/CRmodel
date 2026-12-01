@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 import oescr.inverse.optimize as optimize_module
+from oescr.forward.model import OESCRModel
 from oescr.inverse.optimize import InverseSolver
 from oescr.io.validators import ConfigSemanticError
 from oescr.io.yaml_loader import load_yaml
@@ -34,6 +35,43 @@ def test_global_search_supplies_a_start_for_local_fit() -> None:
     assert result.parameters["electron_density_m3"] == pytest.approx(3.0e16)
 
 
+@pytest.mark.parametrize("scale", ["linear", "log"])
+def test_fit_recovers_small_cross_section_in_both_parameter_scales(tmp_path: Path, scale: str) -> None:
+    case = load_yaml(EXAMPLE_DIR / "case_truth.yaml")
+    inverse = load_yaml(EXAMPLE_DIR / "inverse_absolute.yaml")
+    del case["bands"][0]["coefficient_m3_s"]
+    truth = 1.1e-20
+    case["bands"][0]["rate_model"] = {
+        "kind": "threshold_model", "threshold_eV": 5.0, "epeak_eV": 10.0, "sigma_peak_m2": truth,
+    }
+    case["instruments"][0]["calibration"]["relative_standard_uncertainty"] = 0.0
+    prediction = OESCRModel(case).predict_spectra()["two_band_radiance"]["chord_0"]
+    measurement = tmp_path / "cross_section_measurement.csv"
+    header = "\n".join([
+        "# output_basis: " + prediction["output_basis"],
+        "# output_unit: " + prediction["output_unit"],
+        "# calibration_reference: " + prediction["calibration_reference"],
+        "wavelength_nm,intensity,sigma",
+    ])
+    sigma = np.full_like(prediction["intensity"], np.max(prediction["intensity"]) * 0.001)
+    np.savetxt(
+        measurement, np.column_stack([prediction["wavelength_nm"], prediction["intensity"], sigma]),
+        delimiter=",", header=header, comments="",
+    )
+    inverse["measurements"][0]["file"] = str(measurement)
+    inverse["parameters"] = [{
+        "name": "cross_section_peak", "path": "bands[0].rate_model.sigma_peak_m2",
+        "scale": scale, "bounds": [1e-20, 5e-20],
+    }]
+    case["bands"][0]["rate_model"]["sigma_peak_m2"] = 3.0e-20
+
+    result = InverseSolver(case, inverse).fit()
+
+    assert result.success
+    assert result.parameters["cross_section_peak"] == pytest.approx(truth, rel=1e-6, abs=0.0)
+    assert result.cost < 1e-12
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [
@@ -44,7 +82,10 @@ def test_global_search_supplies_a_start_for_local_fit() -> None:
         ("duplicate_path", "target the same value"),
         ("missing_path", "cannot resolve path"),
         ("discrete_grid", "Discrete grid counts are fixed"),
-        ("crossed_energy_limits", "Invalid inverse energy_grid bounds"),
+        ("energy_minimum", "Numerical settings are fixed during inversion"),
+        ("energy_maximum", "Numerical settings are fixed during inversion"),
+        ("energy_points", "Numerical settings are fixed during inversion"),
+        ("wavelength_refinement", "Numerical settings are fixed during inversion"),
         ("mixture_fraction", "Gas mixture fractions are fixed"),
         ("invalid_scalar_bound", r"Invalid inverse lower bounds.*[\s\S]*gas_mixture\.total_pressure_Pa"),
         ("unknown_feature", "references unavailable residuals"),
@@ -67,12 +108,15 @@ def test_inverse_preparation_rejects_invalid_problem(change: str, message: str) 
     elif change == "missing_path":
         parameter["path"] = "plasma_state.ne_shells_m3[2]"
     elif change == "discrete_grid":
-        parameter.update(path="energy_grid.n_points", bounds=[100, 300])
-    elif change == "crossed_energy_limits":
-        inverse["parameters"].extend([
-            {"name": "energy_min", "path": "energy_grid.min_eV", "bounds": [0.0, 18.0]},
-            {"name": "energy_max", "path": "energy_grid.max_eV", "bounds": [16.0, 22.0]},
-        ])
+        parameter.update(path="geometry.n_shells", bounds=[1, 3])
+    elif change in {"energy_minimum", "energy_maximum", "energy_points", "wavelength_refinement"}:
+        field, bounds = {
+            "energy_minimum": ("energy_grid.min_eV", [0.0, 5.0]),
+            "energy_maximum": ("energy_grid.max_eV", [20.0, 50.0]),
+            "energy_points": ("energy_grid.n_points", [100, 300]),
+            "wavelength_refinement": ("numerics.wavelength_refinement_factor", [0.5, 2.0]),
+        }[change]
+        parameter.update(path=field, bounds=bounds, scale="linear")
     elif change == "mixture_fraction":
         case["gas_mixture"]["fractions"] = {"Ar": 0.6, "Cl2": 0.4}
         parameter.update(path="gas_mixture.fractions.Ar", bounds=[0.3, 0.9])
@@ -92,7 +136,13 @@ def test_default_fit_reports_support_without_detailed_audit(monkeypatch: pytest.
     def unexpected_audit(*_args, **_kwargs):
         raise AssertionError("the default fit path must not run scientific audits")
 
-    monkeypatch.setattr(solver.model, "predict", unexpected_audit)
+    predict_state = solver.model.predict_state
+
+    def predict_without_audit(*args, audit=False, **kwargs):
+        assert not audit
+        return predict_state(*args, audit=audit, **kwargs)
+
+    monkeypatch.setattr(solver.model, "predict_state", predict_without_audit)
     monkeypatch.setattr(optimize_module, "summarize_laplace", unexpected_audit)
     monkeypatch.setattr(optimize_module, "evaluate_parameter_profiles", unexpected_audit)
 

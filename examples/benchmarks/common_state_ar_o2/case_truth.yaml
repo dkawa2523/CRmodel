@@ -2,7 +2,6 @@ eedf:
   kind: te_maxwell
   zones:
     - {te_eV: 3.5}
-emission_mode: physical
 metadata:
   benchmark_role: synthetic common-state recovery
   interpretation: same-model self-consistency; not external physical validation

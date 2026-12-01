@@ -3,8 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-from oescr.data.lxcat import load_lxcat_cross_section, load_lxcat_dataset, select_lxcat_process
+from scripts.lxcat import load_lxcat_cross_section, load_lxcat_dataset, select_lxcat_process
 
 
 def _write_fixture(path: Path) -> None:

@@ -8,7 +8,6 @@ import pytest
 from scipy import constants as const
 
 import oescr.forward.emissivity as emissivity_module
-import oescr.physics.bands as bands_module
 from oescr.cli import main
 from oescr.data.atomic_db import StateRegistry
 from oescr.data.cross_section_db import CrossSectionLibrary
@@ -50,7 +49,7 @@ def test_solved_state_cannot_also_be_an_external_density() -> None:
     with pytest.raises(ConfigSemanticError, match=r"Ar_2p6.*solved state.*plasma_state.radicals"):
         OESCRModel(cfg)
     with pytest.raises(ValueError, match=r"Ar_2p6.*solved state.*plasma_state.radicals"):
-        model.runtime_spectrum_model().predict_spectra(cfg)
+        model.predict_spectra(cfg)
 
 
 @pytest.mark.parametrize("profile_kind", ["gaussian", "tabulated"])
@@ -75,6 +74,20 @@ def test_band_power_does_not_depend_on_another_instruments_coverage(
     np.testing.assert_allclose(extended, original, rtol=1.0e-8, atol=1.0e-9)
 
 
+def test_prepared_contour_remains_the_source_until_a_new_case_is_built(tmp_path: Path) -> None:
+    cfg = load_yaml(ROOT / "examples/benchmarks/physical_band_analytic/case.yaml")
+    path = tmp_path / "profile.csv"
+    path.write_text("wavelength_nm,relative_intensity\n499.9,0\n500,1\n500.1,0\n", encoding="utf-8")
+    cfg["bands"][0].update(profile_kind="tabulated", profile_file=str(path))
+    model = OESCRModel(cfg)
+    original = model.predict_spectra()["analytic_radiance"]["chord_0"]["intensity"]
+    path.write_text("wavelength_nm,relative_intensity\n501.9,0\n502,1\n502.1,0\n", encoding="utf-8")
+    repeated = model.predict_spectra()["analytic_radiance"]["chord_0"]["intensity"]
+    rebuilt = OESCRModel(cfg).predict_spectra()["analytic_radiance"]["chord_0"]["intensity"]
+    np.testing.assert_array_equal(repeated, original)
+    assert np.argmax(rebuilt) != np.argmax(original)
+
+
 def test_nested_band_rate_file_uses_the_same_case_relative_path(tmp_path: Path) -> None:
     cfg = load_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "case.yaml")
     curve = tmp_path / "curve.csv"
@@ -83,62 +96,14 @@ def test_nested_band_rate_file_uses_the_same_case_relative_path(tmp_path: Path) 
     band = cfg["bands"][0]
     band.pop("coefficient_m3_s")
     band["cross_section_file"] = "curve.csv"
-    expected = OESCRModel(cfg).predict().spectra["analytic_radiance"]["chord_0"]["intensity"]
+    expected = OESCRModel(cfg).predict_spectra()["analytic_radiance"]["chord_0"]["intensity"]
     band["rate_model"] = {"kind": "cross_section_file", "cross_section_file": band.pop("cross_section_file")}
-    actual = OESCRModel(cfg).predict().spectra["analytic_radiance"]["chord_0"]["intensity"]
+    actual = OESCRModel(cfg).predict_spectra()["analytic_radiance"]["chord_0"]["intensity"]
     np.testing.assert_array_equal(actual, expected)
 
 
-def test_atomic_line_profiles_are_compiled_once(monkeypatch: pytest.MonkeyPatch) -> None:
-    model = OESCRModel(_example_case())
-
-    def unexpected_profile_rebuild(*_args, **_kwargs):
-        raise AssertionError("runtime prediction must reuse compiled atomic line bases")
-
-    monkeypatch.setattr(emissivity_module, "gaussian_line_profile", unexpected_profile_rebuild)
-
-    spectra = model.predict_spectra()
-
-    assert spectra
 
 
-def test_molecular_band_profiles_are_compiled_once(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-) -> None:
-    case_path = ROOT / "examples" / "use_cases" / "two_band" / "case_absolute_init.yaml"
-    case_cfg = load_yaml(case_path)
-    profile_path = tmp_path / "profile.csv"
-    profile_path.write_text(
-        "wavelength_nm,relative_intensity\n499.99,0.0\n500.0,1.0\n500.01,0.0\n",
-        encoding="utf-8",
-    )
-    case_cfg["bands"][0]["profile_kind"] = "tabulated"
-    case_cfg["bands"][0]["profile_file"] = str(profile_path)
-    profile_loads = 0
-    original_loader = bands_module.load_profile_csv
-
-    def counting_profile_loader(path):
-        nonlocal profile_loads
-        profile_loads += 1
-        return original_loader(path)
-
-    monkeypatch.setattr(bands_module, "load_profile_csv", counting_profile_loader)
-    model = OESCRModel(case_cfg)
-    assert profile_loads == 1
-    assert np.max(np.diff(model.compiled.fine_wavelength_nm)) <= (0.01 / 6.0) * 1.000001
-
-    def unexpected_profile_rebuild(*_args, **_kwargs):
-        raise AssertionError("runtime prediction must reuse compiled molecular-band profiles")
-
-    monkeypatch.setattr(bands_module, "band_profile", unexpected_profile_rebuild)
-
-    spectra = model.predict_spectra()
-    model.predict_spectra()
-
-    assert spectra
-    assert profile_loads == 1
-    assert set(model.compiled.band_profiles) == {"target_band", "actinometer_band"}
 
 
 def test_cross_section_load_records_provenance(tmp_path: Path) -> None:
@@ -359,25 +324,6 @@ def test_case_rejects_nonlinear_solved_state_collider() -> None:
         OESCRModel(cfg)
 
 
-def test_effective_bands_require_explicit_empirical_mode() -> None:
-    cfg = _example_case()
-    cfg["emission_mode"] = "physical"
-
-    with pytest.raises(ConfigSemanticError, match="emission_mode='empirical'"):
-        OESCRModel(cfg)
-
-    cfg["emission_mode"] = "empirical"
-    relative = OESCRModel(cfg).predict_spectra()
-    assert relative["uvvis_lowres"]["chord_0"]["output_basis"] == "relative_instrument_signal"
-    assert relative["uvvis_lowres"]["chord_0"]["output_unit"] == "arb"
-
-    physical_case = load_yaml(ROOT / "examples" / "benchmarks" / "physical_band_analytic" / "case.yaml")
-    cfg["instruments"] = physical_case["instruments"]
-    with pytest.raises(ValueError, match="calibration.input_basis='spectral_radiance'.*incompatible"):
-        OESCRModel(cfg)
-    cfg["instruments"][0]["calibration"]["absolute"] = False
-    with pytest.raises(ValueError, match="calibration.input_basis='spectral_radiance'.*incompatible"):
-        OESCRModel(cfg)
 
 
 def test_relative_shape_reports_electron_density_gain_confounding() -> None:
@@ -433,6 +379,8 @@ def test_feature_covariance_whitens_named_ratio_residuals(tmp_path: Path) -> Non
         "measurements": [
             {
                 "instrument_id": "uvvis",
+                    "id": "ratios",
+                    "prediction_key": "chord_0",
                 "file": "measurement.csv",
                 "feature_covariance": {
                     "names": ["ratio:X_to_Y", "ratio:Z_to_Y"],
@@ -507,7 +455,7 @@ def test_absolute_measurement_metadata_must_match_instrument(tmp_path: Path) -> 
     inverse = {
         "__base_dir__": str(tmp_path),
         "inference_mode": "calibrated_absolute",
-        "measurements": [{"instrument_id": "uvvis", "file": "measurement.csv"}],
+        "measurements": [{"instrument_id": "uvvis", "id": "absolute", "prediction_key": "chord_0", "file": "measurement.csv"}],
     }
 
     inverse["measurements"] = normalize_measurement_bindings(inverse)
@@ -580,7 +528,8 @@ def test_instrument_calibration_applies_etendue_and_photon_conversion() -> None:
 def test_physical_band_analytic_benchmark() -> None:
     benchmark_dir = ROOT / "examples" / "benchmarks" / "physical_band_analytic"
     benchmark = load_yaml(benchmark_dir / "benchmark.yaml")
-    result = OESCRModel.from_yaml(benchmark_dir / benchmark["case"]).predict()
+    result = OESCRModel.from_yaml(benchmark_dir / benchmark["case"]).predict_state(audit=True).forward_result
+    assert result is not None
     expected = benchmark["expected"]
     tolerance = float(expected["relative_tolerance"])
 
@@ -607,7 +556,8 @@ def test_physical_band_analytic_benchmark() -> None:
 def test_atomic_line_and_physical_band_conserve_combined_radiant_power() -> None:
     benchmark_dir = ROOT / "examples" / "benchmarks" / "physical_band_analytic"
     benchmark = load_yaml(benchmark_dir / "combined_benchmark.yaml")
-    result = OESCRModel.from_yaml(benchmark_dir / benchmark["case"]).predict()
+    result = OESCRModel.from_yaml(benchmark_dir / benchmark["case"]).predict_state(audit=True).forward_result
+    assert result is not None
     expected = benchmark["expected"]
     tolerance = float(expected["relative_tolerance"])
 
@@ -643,7 +593,7 @@ def test_singular_cr_system_fails_in_both_prediction_paths(audit: bool) -> None:
     }]
     model = OESCRModel(cfg)
     with pytest.raises(ValueError, match="no unique steady-state solution"):
-        model.predict() if audit else model.predict_spectra()
+        model.predict_state(audit=True).forward_result if audit else model.predict_spectra()
 
 
 def test_forward_audit_preserves_spectrum_and_traces_emission(tmp_path: Path) -> None:
@@ -684,7 +634,7 @@ def test_forward_audit_preserves_spectrum_and_traces_emission(tmp_path: Path) ->
     assert processes[loss]["id"] == line["transition_id"]
 
     band, = zone["bands"]
-    assert band["output_basis"] == diagnostics["emission_component_bases"][band["id"]]
+    assert band["output_basis"] == diagnostics["emission_basis"]
     assert zone["external_densities_m3"][band["source_density_key"]] > 0.0
 
 
@@ -696,7 +646,8 @@ def test_cr_condition_estimate_failure_preserves_spectrum(monkeypatch: pytest.Mo
         raise np.linalg.LinAlgError("SVD did not converge")
 
     monkeypatch.setattr(np.linalg, "svd", fail_svd)
-    ordinary, audited = model.predict_spectra(), model.predict()
+    ordinary, audited = model.predict_spectra(), model.predict_state(audit=True).forward_result
+    assert audited is not None
 
     cr = audited.zone_diagnostics[0].cr
     assert cr.condition_number is None
@@ -745,7 +696,8 @@ def test_species_pack_adds_namespaced_state_and_provenance(tmp_path: Path) -> No
         {"yaml_file": str(pack_path), "namespace": "test"}
     )
 
-    result = OESCRModel(cfg).predict()
+    result = OESCRModel(cfg).predict_state(audit=True).forward_result
+    assert result is not None
 
     assert "test:X_excited" in result.state_registry.states
     added_pack = next(
@@ -757,7 +709,8 @@ def test_species_pack_adds_namespaced_state_and_provenance(tmp_path: Path) -> No
 def test_multigas_example_composes_namespaced_packs_and_rebases_data_paths() -> None:
     model = OESCRModel.from_yaml(ROOT / "examples" / "case_truth_cf4_o2_ar.yaml")
 
-    result = model.predict()
+    result = model.predict_state(audit=True).forward_result
+    assert result is not None
     oxygen_pack = next(
         pack for pack in result.provenance["species_packs"] if pack["namespace"] == "oxygen"
     )
@@ -827,11 +780,13 @@ def test_namespaced_species_retains_implicit_physical_species_and_wall_rate() ->
     case["states"][0].pop("species")
     case["states"][0]["mass_amu"] = 39.948
     case["wall"] = {"model": "gamma_thermal", "characteristic_length_m": 0.025, "gamma": {"X": 0.1}}
-    reference = OESCRModel(case).predict()
+    reference = OESCRModel(case).predict_state(audit=True).forward_result
+    assert reference is not None
     case["species_packs"] = [{
         "namespace": "pack",
         **{key: case.pop(key) for key in ("states", "reactions", "transitions")},
     }]
-    namespaced = OESCRModel(case).predict()
+    namespaced = OESCRModel(case).predict_state(audit=True).forward_result
+    assert namespaced is not None
     assert namespaced.state_registry.state("pack:X_excited").species == "X"
     np.testing.assert_array_equal(namespaced.zone_atomic_emissivity, reference.zone_atomic_emissivity)

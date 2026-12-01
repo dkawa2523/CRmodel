@@ -59,9 +59,6 @@ def load_fit_result(
 
     result_path = Path(path).resolve()
     result = load_result_mapping(result_path)
-    if "success" in result and "measurement_defined" not in result:
-        assessment = result.get("assessment") or {}
-        result["measurement_defined"] = assessment.get("measurement_objective") != "undefined"
     if not include_audit:
         return result
 
@@ -81,7 +78,7 @@ def _read_saved_spectrum(path: Path, entry: Dict[str, Any], content: bytes) -> S
     reader = csv.DictReader(io.StringIO(content.decode("utf-8"), newline=""))
     required = {
         "wavelength_nm", "measured", "predicted", "sigma", "used_for_fit", "pixel_status",
-        "pixel_width_nm", "valid_pixels", "detector_indices",
+        "pixel_width_nm", "valid_pixels", "detector_indices", "used_for_score",
     }
     if not required.issubset(reader.fieldnames or ()):
         raise ValueError(f"Saved spectrum lacks detector support in {path}. Regenerate the fit.")
@@ -93,7 +90,7 @@ def _read_saved_spectrum(path: Path, entry: Dict[str, Any], content: bytes) -> S
         return np.asarray([float(row[name]) if row[name] else np.nan for row in rows])
 
     def mask(name: str) -> np.ndarray:
-        values = [row.get(name, "0") for row in rows]
+        values = [row[name] for row in rows]
         if any(value not in {"0", "1"} for value in values):
             raise ValueError(f"Invalid detector mask '{name}' in {path}.")
         return np.asarray([value == "1" for value in values])
@@ -257,7 +254,7 @@ def _write_audit_artifacts(fit: "FitResult", run: Path) -> dict[str, dict[str, s
     manifest: dict[str, dict[str, str]] = {}
     out_dir = run / "audit"
     for field, filename in _AUDIT_ARTIFACTS:
-        payload = getattr(fit, field, None)
+        payload = getattr(fit, field)
         if payload is None:
             continue
 
@@ -278,11 +275,6 @@ def _write_spectral_fits(
         safe_id = _SAFE_STEM.sub("_", record.observation_id).strip("._") or "observation"
         filename = f"{index:02d}_{safe_id}.csv"
         path = out_dir / filename
-        score_pixels = record.used_for_score
-        if score_pixels is not None and not score_pixels.any() and not any(
-            window.get("analysis_role") == "score" for window in record.windows
-        ):
-            score_pixels = None
         with path.open("w", encoding="utf-8", newline="") as stream:
             writer = csv.writer(stream)
             writer.writerow(
@@ -297,7 +289,7 @@ def _write_spectral_fits(
                     "pixel_width_nm",
                     "detector_indices",
                     "valid_pixels",
-                    *(["used_for_score"] if score_pixels is not None else []),
+                    "used_for_score",
                 ]
             )
             sigma = record.sigma
@@ -311,11 +303,11 @@ def _write_spectral_fits(
                         float(residual[row_index]),
                         "" if sigma is None else float(sigma[row_index]),
                         int(record.used_for_fit[row_index]),
-                        "" if record.pixel_status is None else str(record.pixel_status[row_index]),
-                        "" if record.pixel_width_nm is None else float(record.pixel_width_nm[row_index]),
-                        "" if record.detector_indices is None else int(record.detector_indices[row_index]),
-                        "" if record.valid_pixels is None else int(record.valid_pixels[row_index]),
-                        *([int(score_pixels[row_index])] if score_pixels is not None else []),
+                        str(record.pixel_status[row_index]),
+                        float(record.pixel_width_nm[row_index]),
+                        int(record.detector_indices[row_index]),
+                        int(record.valid_pixels[row_index]),
+                        int(record.used_for_score[row_index]),
                     ]
                 )
         manifest.append(

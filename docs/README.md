@@ -1,24 +1,23 @@
-# 文書索引
+# OESCRの文書
 
-## 利用する
+## 計算を使う
 
-- Project、観測、推定対象の設定は[設定ガイド](configuration_guide.md)
-- 用途別の必要入力と適用範囲は[適用範囲](capability_matrix.md)
-- CSV、YAML、出力の形式は[入出力仕様](io_spec.md)
+[最初の実行](../README.md#最初の実行)では、生成観測を使ったプロジェクトを動かし、結果を開きます。自分のケースでは、まず観測の信号尺度と推定したい量に応じて比較方法を選び、設定を組み立てます。[設定ガイド](configuration_guide.md)
 
-## 理解・改良する
+公開YAML・CSVの項目と単位、保存結果のファイル構成を確認するときは、形式ごとの定義を参照してください。[入出力仕様](io_spec.md)
 
-- モジュールの責務とデータの流れは[アーキテクチャ](architecture.md)
-- SP-DMLのCRM部分に対応する変更順と削減候補は[基盤改良計画](workflow_foundation_plan.md)
-- 物理式と近似は[物理モデル](physics_models.md)
-- 数値計算と逆解析は[数値計算](numerics_and_inverse.md)
-- 実装と確認の方針は[開発ガイド](developer_guide.md)
-- 物理データの追加は[データ拡張](extension_workflow.md)
-- 計算手法の追加は[プラグイン仕様](plugin_interfaces.md)
+## 計算を理解・変更する
 
-## 検証結果を読む
+目的、標準の実行経路、判定を所有する処理を確認してから変更箇所を選びます。[アーキテクチャ](architecture.md)
 
-- 解析解、生成データ、実測データの比較は[検証状況](scientific_validation.md)
-- Ar/O₂とAr/Cl₂の共有状態の数値確認は[共通状態ベンチマーク](common_state_benchmark.md)
+各物理量の定義とモデルの近似は物理モデルに、離散化、残差、感度と不確かさの解釈は数値計算に記載しています。[物理モデル](physics_models.md) · [数値計算と逆解析](numerics_and_inverse.md)
 
-[理論・実装と数値検証のレポート](oescr_paper/README.md)に、現行版の原稿、PDF、図表の根拠と再実行手順をまとめています。
+既存の式で表せる追加は物理データとケースを編集し、式を追加する場合は担当する拡張点を確認します。変更の確認、配布、保存結果の更新は開発ガイドに従います。[データ拡張](extension_workflow.md) · [プラグイン仕様](plugin_interfaces.md) · [開発ガイド](developer_guide.md)
+
+## 根拠を確認する
+
+解析解との一致、生成データでの回復、公開実測との照合は、それぞれの検証範囲と根拠から読みます。Ar/O₂とAr/Cl₂の生成例では、局所感度と回復基準の判定の違いを確認できます。[検証状況](scientific_validation.md) · [共通状態ベンチマーク](common_state_benchmark.md)
+
+リポジトリのチェックアウトにある `docs/oescr_paper/README.md` から、理論・実装・数値検証の原稿、図表の根拠、再組版手順を参照できます。
+
+旧方式の撤去理由と当時の確認範囲は[基盤整理の作業記録](work_log/2026-11-22_cleanup.md)に保存しています。

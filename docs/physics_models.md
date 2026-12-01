@@ -1,22 +1,21 @@
 # Physics Models and Approximations
 
-This document describes the implemented equations and assumptions. See
-[scientific validation](scientific_validation.md) for evidence and limitations,
-and [numerics](numerics_and_inverse.md) for the inverse calculation.
+This reference defines the quantities and approximations used to predict light
+from a supplied plasma state. The numerical evaluation and interpretation of
+inference are described in [numerics and inverse strategy](numerics_and_inverse.md).
 
 ## Scope
 
-The code is a reduced OES collisional-radiative scaffold for low-pressure semiconductor processing plasmas. It is deliberately **not** a 0D chemistry/composition solver.
-
-Inputs are assumed to provide, or make inferable:
-
-- electron density
-- electron temperature or reduced EEDF description
-- parent gas fractions
-- selected radical and metastable densities
-- chamber geometry
-- observation geometry
-- instrument response
+The model describes selected excited-state populations and emitted light in a
+low-pressure plasma. It treats each region as uniform for the chosen state and
+solves a steady, linear population balance for its tracked levels. Electrons,
+parent gases and other external colliders are supplied by the case or determined
+through its stated input relationships. For a parent gas with mole fraction
+`x_s`, the ideal gas closure gives `n_s = x_s p / (k_B T_g)`, with total pressure
+`p` in Pa, gas temperature `T_g` in K and density in m⁻³. The case supplies
+any needed non-equilibrium radical or metastable populations, or includes them
+as solved states with specified sources and losses. Plasma composition and
+power balance require independent models or measurements.
 
 ## EEDF models
 
@@ -27,8 +26,13 @@ Built-in `eedf.kind` values:
 - `te_bimaxwell`
 - `eedf_tabulated`
 
-Each zone has its own parameter mapping. For `te_bimaxwell`, supply both
-temperatures and the hot-electron fraction. [EEDF plugins](plugin_interfaces.md#eedf-plugins)
+Each zone has its own parameter mapping. The `te_eV` field is the Maxwellian
+temperature for `te_maxwell` and the distribution energy scale for
+`te_druyvesteyn`. The bi-Maxwellian has separate cold and hot temperatures
+and a hot-electron number fraction. For any evaluated distribution, effective
+temperature means two thirds of the mean electron energy in eV. This
+moment is reported separately from the configured family coefficients.
+[EEDF plugins](plugin_interfaces.md#eedf-plugins)
 
 For `eedf_tabulated`, give strictly increasing `energy_eV` knots and nonnegative
 `fE` values. Each table is normalized on its full native support. The density is
@@ -38,11 +42,14 @@ the supplied table.
 
 Rate coefficients are computed from
 
-\[
+$$
   k_r = \int_0^\infty \sigma_r(E) v(E) f_E(E)\, dE
-\]
+$$
 
-The implementation assumes the EEDF is represented as a normalized energy-space PDF.
+Here `E` is electron energy in eV, the EEDF `f_E` is a normalized
+energy-space probability density in eV⁻¹, `sigma_r` is a cross section in m²
+and `v(E)` is electron speed in m s⁻¹. The resulting rate coefficient is
+in m³ s⁻¹.
 
 Analytic CR, branching, emission-conservation, and grid-qualification evidence
 is tracked separately from external validation in
@@ -52,11 +59,11 @@ is tracked separately from external validation in
 
 For each solved state, the code assembles a linear steady-state balance
 
-\[
+$$
   M(\theta) n^* = b(\theta)
-\]
+$$
 
-Included mechanisms in the current scaffold:
+The included processes are:
 
 - electron-impact, first-order, two-body, and three-body state transfers/losses
 - radiative decay with effective A values
@@ -65,14 +72,14 @@ Included mechanisms in the current scaffold:
 Reaction records are compiled before zone evaluation. Their effective
 frequencies are explicit:
 
-\[
+$$
   \nu_e = n_e k_e(f_E),\quad
   \nu_1 = k_1,\quad
   \nu_2 = k_2 n_M,\quad
   \nu_3 = k_3 n_M n_N.
-\]
+$$
 
-The corresponding coefficient units are m3/s, 1/s, m3/s, and m6/s. A solved
+The corresponding coefficient units are m³ s⁻¹, s⁻¹, m³ s⁻¹ and m⁶ s⁻¹. A solved
 source contributes a matrix loss and, when tracked, a target-state gain. An
 externally supplied source contributes to the right-hand side. Two-/three-body
 colliders must be external densities: solved-state colliders would make the
@@ -106,20 +113,28 @@ composition, not a self-consistent O/O2 chemistry model.
 
 ## Radiation trapping
 
-The present code uses a simplified effective-A approach through the trapping
-module. Only the implemented slab escape-factor geometry is accepted; other
-geometries require a dedicated plugin. A beta override is constrained to the
-physical interval from zero to one.
+The current model uses the same effective coefficient `A_eff = beta A` for
+radiative population transfer and for line emission. Use a supplied
+`beta_override` in [0, 1], or supply the slab optical thickness `tau0` for
+`beta = (1 - exp(-tau0)) / tau0`, with the optically thin limit `beta = 1`.
+These closures use supplied parameters. Calculating absorption from the
+unknown populations or transporting radiation between regions requires
+additional equations.
 
 ## Wall loss
 
-Wall loss is an effective first-order rate. Omit `wall` to disable it or set
-`wall.model` explicitly. The `gamma_thermal` model requires `mass_amu` for a
-state with nonzero gamma. `thermal_flux_factor` defaults to 1.0. Use 0.25 when
-gamma is defined for an isotropic thermal flux to the wall.
-The forward model never derives gamma from a range or a statistical prior:
-`wall.gamma` and `wall.gamma_default` are the only coefficient sources. If gamma
-is fitted, its probability model is declared separately in the inverse config.
+Wall loss is an effective first-order rate. With `gamma_thermal`, the
+frequency is `gamma * thermal_flux_factor * v_th / L`. The speed
+`v_th = sqrt(8 k_B T_g / (pi m))` is the mean thermal speed for a particle of
+mass `m`, supplied through `mass_amu` for a state with nonzero `gamma`.
+Specify `L` in metres as `wall.characteristic_length_m` or give the radius and
+height for the cylindrical volume-to-area ratio. The flux factor defaults to
+1.0. Use 0.25 when the supplied `gamma` is defined for isotropic thermal flux
+to the wall. The coefficient is selected by state, then by species, then by
+`gamma_default`. A fitted coefficient uses the same forward equation at each
+candidate value. This effective law uses prescribed geometry and a thermal
+flux assumption. Diffusion-limited transport would require a separate model.
+Omitting `wall` or selecting `wall.model: none` gives zero wall loss.
 
 `states.energy_eV` and optional `states.degeneracy` identify and document the
 declared state. They are not presently used to infer excitation thresholds,
@@ -140,20 +155,24 @@ Use `solve: false` when its population is an independent fixed input.
 Such an upper-state population supplies both its emitted radiation and any
 radiative source into a solved lower state; it is not omitted from emission.
 
-## Molecular band emitters
+## Atomic lines and molecular band emitters
 
-Three band types are implemented:
+For a transition at wavelength `lambda_0`, the modeled photon rate per volume
+is `n_u A_eff`. Multiplying by `hc / lambda_0`, dividing by `4 pi` for isotropic
+emission, and applying the normalized intrinsic profile gives the volume
+spectral emissivity in W m⁻³ sr⁻¹ nm⁻¹. Here `lambda_0` is in metres in the
+photon-energy expression and the profile is a density per nm.
 
-1. `effective_excitation_band`
-2. `effective_density_band`
-3. `electron_impact_photon_band`
+`electron_impact_photon_band` uses an external source density `n_s`, a
+rate coefficient `k` and an explicit photon yield `Y`. Its integrated photon
+rate per volume is `n_e n_s k Y b` with branching fraction `b`, which
+defaults to one. The normalized band profile distributes those photons,
+using the photon energy at each wavelength for radiant power. The result
+shares the atomic-line volume emissivity unit, so the components can be
+summed before view projection. If a band needs a state balance to determine
+its yield, that yield requires justification from the adopted physical model.
 
-The first two are empirical/effective outputs and do not claim the atomic-line
-radiant-power basis. electron_impact_photon_band requires an explicit photon
-yield and applies photon energy, branching ratio, and the 1 / 4 pi factor, so it
-can be combined with atomic radiant-power spectra. ForwardResult exposes the
-total and component bases. Physical mode is the default. Effective emitters
-require `emission_mode: empirical`.
+## Cross-section coverage
 
 Cross-section tables are checked for finite, non-negative values and strictly
 increasing energy. Their comment metadata, SHA-256 hash, energy range, and EEDF
@@ -177,32 +196,31 @@ declaration, energy below the table remains uncovered and can trigger the
 coverage diagnostic. Energy above the last data point is always uncovered; no
 high-energy extrapolation is inferred.
 
-The forward audit reports CR rank, conditioning, residuals, pre-clip negative
-populations, EEDF tail mass and edge amplitude, and cross-section/EEDF overlap.
-Its warnings accompany the calculated spectrum and describe numerical behavior
-and model coverage. A CR conditioning estimate can be unavailable after the
-population solve succeeds. Scientific validation requires independent evidence.
+Use the coverage diagnostics to check whether the electron energies needed by
+the adopted reaction are represented by the source data and numerical grid.
+Agreement with a physical measurement also depends on the chosen pathways and
+coefficients. [Numerical evaluation](numerics_and_inverse.md#rate-integration) ·
+[Scientific evidence](scientific_validation.md)
 
 ## Geometry
 
-The default geometry is `axisym_shell`.
+The default `axisym_shell` geometry converts line-of-sight intersections with
+cylindrical shells into path lengths. It projects the zone emissivities
+`j_{k,lambda}` into chord spectral radiance `I_{m,lambda}`:
 
-Zone emissivities are projected into chord signals through a shell path-length matrix
-
-\[
+$$
   I_{m,\lambda} = \sum_k W_{mk} j_{k,\lambda}
-\]
+$$
 
-This is the intended default for the current 5-chord same-height use case.
 Every geometry matrix has one row per chord and one column per zone. All
 weights must be finite and non-negative. For absolute radiance with
 `user_field`, supply the path lengths in metres as an inline matrix or CSV
 and declare `weights_unit: m`.
 
-The optional `asym_lowrank` correction multiplies each row of the geometry
-matrix by `1 + mode1_amplitude * cos(chord_angle)`. Angles and amplitudes
-correspond to chords. This is a wavelength-independent approximation for
-the azimuthal variation of the path weights.
+`user_field` accepts externally supplied fixed projection weights. A
+dimensionless sum can be expressed by a row of ones; dimensional observations
+require the actual path lengths in metres. Geometry extensions use the same
+registered matrix interface.
 
 ## Instrument model
 
@@ -213,24 +231,20 @@ integration. Photon conversion therefore uses the incoming photon energy even
 when the readout wavelength is shifted. Throughput and convolution do not
 commute when transmission varies across a line.
 Dimensioned calibration requires physical spectral-radiance input from every
-emission component. Empirical proxy bands can use relative instrument output;
-they cannot acquire watts or photon-count units by selecting a calibration.
+emission component. Omitting an absolute calibration selects relative
+instrument output without changing the physical emission calculation.
 
-Intrinsic atomic and Gaussian band profiles use their analytic normalization;
-tabulated bands are normalized on their original profile support. Restricting
+Intrinsic atomic and Gaussian band profiles use their analytic normalization.
+Tabulated bands are normalized on their original profile support. Restricting
 the observed wavelength range clips flux instead of redistributing it inside
 the selected range. The observation grid retains the intrinsic line resolution
 until detector integration.
 
-Calibration can retain spectral radiance, convert it to collected spectral
-power using area and solid angle, or convert it to a photoelectron spectrum
-using integration time and quantum efficiency. Baseline is applied in the
-resulting output unit. The coarse detector response is modeled as
-**bin-averaged** intensity, not a point sample at the channel center. Detector
-bin edges are inserted explicitly during quadrature so integrated power is not
-lost when fine-grid samples do not land on an edge.
-
-For calibrated-absolute inverse use, an instrument may declare a relative
-standard calibration uncertainty. The inverse pixel objective profiles a
-common multiplicative error on the modeled optical signal of each calibration
-group. The reported spectrum includes its fixed additive detector baseline.
+The instrument can retain spectral radiance, multiply it by the collection
+area, solid angle and viewing factor to obtain spectral power, or multiply
+that power by exposure time and quantum efficiency and divide by the incident
+photon energy to obtain a photoelectron spectrum. Baseline is applied in the
+resulting unit. The detector operator integrates the response over each bin
+and divides by its width, yielding a bin average. [Output basis and calibration
+fields](io_spec.md#instrument-prediction-basis-and-calibration) · [Bin quadrature and
+uncertainty](numerics_and_inverse.md)

@@ -13,7 +13,8 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from oescr.data.lxcat import LXCatDataset, LXCatProcess, load_lxcat_dataset, select_lxcat_process
+from scripts.lxcat import LXCatDataset, LXCatProcess, load_lxcat_dataset, select_lxcat_process
+
 from oescr.data.provenance import file_sha256
 
 

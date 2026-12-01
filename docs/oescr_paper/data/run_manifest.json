@@ -1,44 +1,18 @@
 {
-  "scope": "Analytic conservation and generated same-model recovery",
-  "started_utc": "2026-11-09T01:59:34.861716+00:00",
+  "scope": "Analytic conservation, generated same-model recovery, and conditional published-data comparisons",
+  "started_utc": "2026-11-22T03:41:42.140948+00:00",
   "python": "3.13.12",
   "numpy": "2.4.3",
   "scipy": "1.17.1",
-  "source_input_sha256": "c137c509d1a07a9e4ce5ecf0e7a7fab37c9aa0109aa3c8fb849435e567fc586b",
+  "source_input_sha256": "40e9192424d9ca2015de0df79c4aa7d76cbcbddeed8c7db2d4f95791ed7d0251",
   "source_input_unchanged_during_run": true,
   "runs": [
-    {
-      "name": "nf3",
-      "args": [
-        "-m",
-        "oescr",
-        "run",
-        "examples/benchmarks/nf3_ar_ccp_clean_2023/project.yaml",
-        "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\nf3",
-        "--audit"
-      ],
-      "exit_status": 0
-    },
-    {
-      "name": "cl2",
-      "args": [
-        "-m",
-        "oescr",
-        "run",
-        "examples/benchmarks/cl2_ar_icp_fuller2001/project.yaml",
-        "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\cl2",
-        "--audit"
-      ],
-      "exit_status": 0
-    },
     {
       "name": "common_state",
       "args": [
         "scripts/run_common_state_benchmarks.py",
         "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\common_state"
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\common_state"
       ],
       "exit_status": 1
     },
@@ -47,7 +21,7 @@
       "args": [
         "scripts/run_argon_six_kernel_candidate.py",
         "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\ar_six_kernel"
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\ar_six_kernel"
       ],
       "exit_status": 0
     },
@@ -59,8 +33,46 @@
         "forward",
         "examples/benchmarks/physical_band_analytic/combined_case.yaml",
         "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\analytic",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\analytic",
         "--audit"
+      ],
+      "exit_status": 0
+    },
+    {
+      "name": "spoes",
+      "args": [
+        "scripts/check_measured_oes.py",
+        "examples/validation/yuk_2026_spoes/source.yaml",
+        "--out",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\spoes.json"
+      ],
+      "exit_status": 0
+    },
+    {
+      "name": "bosch",
+      "args": [
+        "scripts/check_measured_oes.py",
+        "examples/validation/sayyed_2025_bosch_oes/source.yaml",
+        "--out",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\bosch.json"
+      ],
+      "exit_status": 0
+    },
+    {
+      "name": "argon_line",
+      "args": [
+        "scripts/check_argon_line_benchmark.py",
+        "--out",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\argon_line.json"
+      ],
+      "exit_status": 0
+    },
+    {
+      "name": "argon_population",
+      "args": [
+        "scripts/check_argon_population_benchmark.py",
+        "--out",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\argon_population.json"
       ],
       "exit_status": 0
     },
@@ -73,7 +85,7 @@
         "examples/use_cases/two_band/case_ratio_init.yaml",
         "examples/use_cases/two_band/inverse_ratio.yaml",
         "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\two_band_ratio",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\two_band_ratio",
         "--audit"
       ],
       "exit_status": 0
@@ -87,7 +99,7 @@
         "examples/use_cases/two_band/case_ratio_init.yaml",
         "examples/use_cases/two_band/inverse_actinometry.yaml",
         "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\two_band_actinometry",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\two_band_actinometry",
         "--audit"
       ],
       "exit_status": 0
@@ -101,7 +113,7 @@
         "examples/use_cases/two_band/case_absolute_init.yaml",
         "examples/use_cases/two_band/inverse_absolute.yaml",
         "--out",
-        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_benchmarks_current\\two_band_absolute",
+        "C:\\Users\\user\\Desktop\\oescr_schematized\\.local_outputs\\paper_verified_20261122\\two_band_absolute",
         "--audit"
       ],
       "exit_status": 0

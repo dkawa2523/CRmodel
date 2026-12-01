@@ -8,7 +8,6 @@ import numpy as np
 
 from ..io.yaml_loader import resolve_path
 from ..plugins import PluginBase, PluginRegistry
-from .asym_lowrank import apply_lowrank_asymmetry
 from .axisym_shell import build_W_axisym_shell
 
 GEOMETRY_PLUGINS: PluginRegistry["GeometryPlugin"] = PluginRegistry("geometry")
@@ -25,25 +24,6 @@ class GeometryPlugin(PluginBase):
         raise NotImplementedError
 
 
-class _ChordAverageGeometry(GeometryPlugin):
-    kind = "chordavg"
-    description = "Single chord that sums over one or more zones without spatial resolution." 
-    config_schema = {
-        "type": "object",
-        "required": ["mode"],
-        "properties": {
-            "mode": {"const": "chordavg"},
-            "n_shells": {"type": "integer", "minimum": 1},
-        },
-        "additionalProperties": True,
-    }
-
-    def build_matrix(self, cfg: Mapping[str, Any]) -> np.ndarray:
-        geom = cfg.get("geometry", cfg)
-        n_shells = int(geom.get("n_shells", 1))
-        return np.ones((1, n_shells), dtype=float)
-
-
 class _AxisymmetricShellGeometry(GeometryPlugin):
     kind = "axisym_shell"
     description = "Axisymmetric shell forward projector for same-height radial chords."
@@ -55,8 +35,9 @@ class _AxisymmetricShellGeometry(GeometryPlugin):
             "chord_r_m": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 1},
             "chamber_radius_m": {"type": "number", "exclusiveMinimum": 0},
             "n_shells": {"type": "integer", "minimum": 1},
+            "chamber_height_m": {"type": "number", "exclusiveMinimum": 0},
         },
-        "additionalProperties": True,
+        "additionalProperties": False,
     }
 
     def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
@@ -75,30 +56,6 @@ class _AxisymmetricShellGeometry(GeometryPlugin):
         return "m"
 
 
-class _AsymLowRankGeometry(_AxisymmetricShellGeometry):
-    kind = "asym_lowrank"
-    description = "Axisymmetric shell projector with optional first azimuthal correction mode."
-    config_schema = {
-        "type": "object",
-        "required": ["mode", "chord_r_m", "chamber_radius_m", "n_shells"],
-        "properties": {
-            "mode": {"const": "asym_lowrank"},
-            "chord_r_m": {"type": "array", "items": {"type": "number", "minimum": 0}, "minItems": 1},
-            "chamber_radius_m": {"type": "number", "exclusiveMinimum": 0},
-            "n_shells": {"type": "integer", "minimum": 1},
-            "chord_angles_rad": {"type": "array", "items": {"type": "number"}},
-            "mode1_amplitude": {"type": "array", "items": {"type": "number"}},
-        },
-        "additionalProperties": True,
-    }
-
-    def build_matrix(self, cfg: Mapping[str, Any]) -> np.ndarray:
-        geom = cfg.get("geometry", cfg)
-        chord_angles = geom.get("chord_angles_rad")
-        mode1 = geom.get("mode1_amplitude")
-        return apply_lowrank_asymmetry(super().build_matrix(cfg), chord_angles, mode1)
-
-
 class _UserFieldGeometry(GeometryPlugin):
     kind = "user_field"
     description = "User-supplied forward matrix via inline weights_matrix or CSV weights_file."
@@ -107,6 +64,9 @@ class _UserFieldGeometry(GeometryPlugin):
         "required": ["mode"],
         "properties": {
             "mode": {"const": "user_field"},
+            "n_shells": {"type": "integer", "minimum": 1},
+            "chamber_radius_m": {"type": "number", "exclusiveMinimum": 0},
+            "chamber_height_m": {"type": "number", "exclusiveMinimum": 0},
             "weights_file": {"type": "string"},
             "weights_unit": {"enum": ["m", "dimensionless"]},
             "weights_matrix": {
@@ -115,7 +75,7 @@ class _UserFieldGeometry(GeometryPlugin):
                 "minItems": 1,
             },
         },
-        "additionalProperties": True,
+        "additionalProperties": False,
     }
 
     def _validate_semantics(self, cfg: Mapping[str, Any]) -> None:
@@ -133,9 +93,7 @@ class _UserFieldGeometry(GeometryPlugin):
         return np.loadtxt(Path(path), delimiter=",", ndmin=2)
 
 
-GEOMETRY_PLUGINS.register(_ChordAverageGeometry())
 GEOMETRY_PLUGINS.register(_AxisymmetricShellGeometry())
-GEOMETRY_PLUGINS.register(_AsymLowRankGeometry())
 GEOMETRY_PLUGINS.register(_UserFieldGeometry())
 
 

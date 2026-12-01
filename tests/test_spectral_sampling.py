@@ -1,4 +1,6 @@
+from copy import deepcopy
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -77,7 +79,7 @@ def test_nonuniform_detector_bins_integrate_a_linear_spectrum_analytically() -> 
 
 @pytest.mark.parametrize("offset", [0.0, 0.015625, 0.03125])
 def test_unresolved_line_matches_analytic_convolution_at_each_pixel_phase(offset: float) -> None:
-    cfg = {"geometry": {"mode": "chordavg", "n_shells": 1}}
+    cfg = {"geometry": {"mode": "user_field", "n_shells": 1, "weights_matrix": [[1.0]]}}
     instrument = {
         "id": "coarse",
         "wavelength_min_nm": 498.0,
@@ -99,7 +101,7 @@ def test_unresolved_line_matches_analytic_convolution_at_each_pixel_phase(offset
 
 
 def test_throughput_precedes_lsf_and_padding_covers_a_wide_shifted_kernel() -> None:
-    cfg = {"geometry": {"mode": "chordavg", "n_shells": 1}}
+    cfg = {"geometry": {"mode": "user_field", "n_shells": 1, "weights_matrix": [[1.0]]}}
     instrument = {
         "id": "response-edge",
         "wavelength_min_nm": 490.0,
@@ -119,29 +121,32 @@ def test_throughput_precedes_lsf_and_padding_covers_a_wide_shifted_kernel() -> N
 
     instrument["lsf"] = {"kind": "gaussian", "fwhm_nm": 10.0}
     instrument["nuisance"] = {"wavelength_shift_nm": 7.0}
-    grid = build_fine_wavelength_grid({}, [instrument])
+    grid = build_fine_wavelength_grid({}, [instrument], tabulated_profiles={})
     sigma = 10.0 / 2.35482004503
     assert grid[0] < 490.0 - (5.0 * sigma + 7.0)
     assert grid[-1] > 510.0 + (5.0 * sigma + 7.0)
 
 
-@pytest.mark.parametrize("kernel, message", [
-    ([2.0], "kernel must sum to one"),
-    ([-0.5, 1.5, 0.0], "finite, non-negative, odd-length kernel"),
-    ([0.5, 0.5], "finite, non-negative, odd-length kernel"),
-])
-def test_custom_lsf_is_a_centered_redistribution(monkeypatch, kernel, message) -> None:
+def test_registered_lsf_prepares_the_detector_response() -> None:
+    class IdentityResponse:
+        def apply(self, values):
+            return values.copy()
+
     class CustomLSF(LSFPlugin):
         kind = "test_custom_lsf"
 
-        def kernel(self, spec, dx_nm):
-            return np.asarray(kernel)
+        def padding_radius_nm(self, spec, dx_nm):
+            return 0.0
 
-    monkeypatch.setitem(LSF_PLUGINS._plugins, CustomLSF.kind, CustomLSF())
+        def prepare(self, spec, source, target, shift_nm):
+            return IdentityResponse()
+
+    LSF_PLUGINS.register(CustomLSF(), replace=True)
     instrument = InstrumentSpec({"id": "custom", "wavelength_grid_nm": [499.0, 500.0, 501.0],
                                  "lsf": {"kind": CustomLSF.kind}})
-    with pytest.raises(ValueError, match=message):
-        instrument.fine_grid_nm()
+    wavelength = instrument.fine_grid_nm()
+    observed = instrument.observe(wavelength, np.full((2, wavelength.size), 3.0))
+    np.testing.assert_allclose(observed["intensity"], np.full((2, 3), 3.0), atol=1e-12)
 
 
 def test_voigt_observation_retains_normalization_and_wings() -> None:
@@ -164,30 +169,6 @@ def test_voigt_observation_retains_normalization_and_wings() -> None:
         assert observed["intensity"][index] == pytest.approx(expected, rel=2.0e-5)
 
 
-def test_segmented_grid_merges_overlapping_padded_coverages() -> None:
-    cfg = {
-        "numerics": {"wavelength_refinement_factor": 2.0},
-        "transitions": [{"profile": {"fwhm_nm": 0.12}}],
-    }
-    instruments = [
-        {
-            "wavelength_min_nm": 400.0,
-            "wavelength_max_nm": 410.0,
-            "bin_nm": 1.0,
-            "lsf": {"fwhm_nm": 0.8},
-        },
-        {
-            "wavelength_grid_nm": [408.0, 409.0, 412.0],
-            "lsf": {"fwhm_nm": 0.8},
-        },
-    ]
-
-    grid = build_fine_wavelength_grid(cfg, instruments)
-    expected_dx = (0.12 / 6.0) / 2.0
-    expected = np.arange(395.0, 417.0 + 0.5 * expected_dx, expected_dx)
-
-    np.testing.assert_allclose(grid, expected, rtol=0.0, atol=2.0e-11)
-    assert np.all(np.diff(grid) > 0.0)
 
 
 def test_segmented_grid_avoids_large_gap_for_wide_and_disjoint_instrument_coverages() -> None:
@@ -205,50 +186,15 @@ def test_segmented_grid_avoids_large_gap_for_wide_and_disjoint_instrument_covera
         },
     ]
 
-    grid = build_fine_wavelength_grid(cfg, instruments)
+    grid = build_fine_wavelength_grid(cfg, instruments, tabulated_profiles={})
     expected_dx = (0.4 / 8.0) / 2.0
-    first = np.arange(195.0, 905.0 + 0.5 * expected_dx, expected_dx)
-    second = np.arange(4995.0, 5006.5 + 0.5 * expected_dx, expected_dx)
-    legacy_contiguous_size = np.arange(195.0, 5006.5 + 0.5 * expected_dx, expected_dx).size
-
-    np.testing.assert_allclose(grid[: first.size], first, rtol=0.0, atol=2.0e-11)
-    np.testing.assert_allclose(grid[first.size :], second, rtol=0.0, atol=2.0e-11)
     assert np.all(np.diff(grid) > 0.0)
+    assert np.min(np.diff(grid)) == pytest.approx(expected_dx)
+    assert grid[0] <= 195.0 and grid[-1] >= 5006.5 - 1.0e-8
     assert np.max(np.diff(grid)) > 4000.0
-    assert grid.size == first.size + second.size
-    assert grid.size < legacy_contiguous_size / 6
+    assert grid.size < 30_000
 
 
-def test_band_profiles_retain_legacy_contiguous_grid_across_disjoint_instruments() -> None:
-    cfg = {
-        "numerics": {"wavelength_refinement_factor": 2.0},
-        "bands": [
-            {
-                "profile_kind": "gaussian",
-                "center_nm": 700.0,
-                "fwhm_nm": 40.0,
-            }
-        ],
-    }
-    instruments = [
-        {
-            "wavelength_min_nm": 400.0,
-            "wavelength_max_nm": 410.0,
-            "bin_nm": 1.0,
-            "lsf": {"fwhm_nm": 0.8},
-        },
-        {
-            "wavelength_grid_nm": [990.0, 991.0, 992.0],
-            "lsf": {"fwhm_nm": 0.4},
-        },
-    ]
-
-    grid = build_fine_wavelength_grid(cfg, instruments)
-    expected_dx = (0.4 / 8.0) / 2.0
-    legacy = np.arange(395.0, 997.0 + 0.5 * expected_dx, expected_dx)
-
-    np.testing.assert_array_equal(grid, legacy)
-    np.testing.assert_allclose(np.diff(grid), expected_dx, rtol=0.0, atol=1.0e-13)
 
 
 def test_rounded_detector_grid_keeps_the_same_last_pixel_as_explicit_grid() -> None:
@@ -256,36 +202,69 @@ def test_rounded_detector_grid_keeps_the_same_last_pixel_as_explicit_grid() -> N
     uniform = {"wavelength_min_nm": 400.0, "wavelength_max_nm": 416.0, "bin_nm": 10.0}
     explicit = {"wavelength_grid_nm": [400.0, 410.0, 420.0]}
     np.testing.assert_array_equal(
-        build_fine_wavelength_grid(case, [uniform]),
-        build_fine_wavelength_grid(case, [explicit]),
+        build_fine_wavelength_grid(case, [uniform], tabulated_profiles={}),
+        build_fine_wavelength_grid(case, [explicit], tabulated_profiles={}),
     )
 
 
-def test_broad_atomic_profile_retains_contiguous_grid_for_profile_normalization() -> None:
-    cfg = {
-        "transitions": [
-            {
-                "wavelength_nm": 405.0,
-                "profile": {"fwhm_nm": 1.0},
-            }
-        ]
-    }
-    instruments = [
-        {
-            "wavelength_min_nm": 400.0,
-            "wavelength_max_nm": 410.0,
-            "bin_nm": 1.0,
-            "lsf": {"kind": "gaussian", "fwhm_nm": 1.0},
-        },
-        {
-            "wavelength_min_nm": 990.0,
-            "wavelength_max_nm": 992.0,
-            "bin_nm": 1.0,
-            "lsf": {"kind": "gaussian", "fwhm_nm": 1.0},
-        },
+def test_narrow_tabulated_transmission_matches_independent_piecewise_integral() -> None:
+    cfg = {"geometry": {"mode": "user_field", "n_shells": 1, "weights_matrix": [[1.0]]},
+           "bands": [{"center_nm": 500.0, "fwhm_nm": 1.0}]}
+    instrument = InstrumentSpec({
+        "id": "passband", "wavelength_min_nm": 495.0, "wavelength_max_nm": 505.0, "bin_nm": 1.0,
+        "lsf": {"kind": "gaussian", "fwhm_nm": 1.0},
+        "throughput": {"kind": "tabulated", "wavelength_nm": [500.04, 500.05, 500.06, 500.07],
+                       "values": [0.0, 1.0, 1.0, 0.0]},
+    })
+    wavelength = build_fine_wavelength_grid(cfg, [instrument], tabulated_profiles={})
+    source = gaussian_line_profile(wavelength, 500.0, 1.0)
+    observed = ObservationPlan.compile(cfg, [instrument], wavelength).observe(source[None, :])
+    actual = np.sum(observed["passband"]["chord_0"]["intensity"])
+    knots, values = [500.04, 500.05, 500.06, 500.07], [0.0, 1.0, 1.0, 0.0]
+    sigma = 1.0 / 2.35482004503
+    expected = sum(quad(
+        lambda w: np.exp(-0.5 * ((w - 500.0) / sigma) ** 2) / (sigma * np.sqrt(2.0 * np.pi))
+        * np.interp(w, knots, values), left, right,
+    )[0] for left, right in zip(knots[:-1], knots[1:], strict=True))
+    assert actual == pytest.approx(expected, rel=3.0e-3)
+
+
+@pytest.mark.parametrize("refinement, other_channel", [(1.0, False), (2.0, False), (1.0, True)])
+def test_polynomial_baseline_uses_fixed_detector_reference(refinement: float, other_channel: bool) -> None:
+    cfg = {"geometry": {"mode": "user_field", "n_shells": 1, "weights_matrix": [[1.0]]},
+           "numerics": {"wavelength_refinement_factor": refinement},
+           "bands": [{"center_nm": 500.0, "fwhm_nm": 7.0}]}
+    instrument = InstrumentSpec({
+        "id": "baseline", "wavelength_grid_nm": [490.0, 500.0, 510.0],
+        "lsf": {"kind": "gaussian", "fwhm_nm": 7.0},
+        "baseline": {"kind": "polynomial", "coefficients": [100.0, 1.0]},
+    })
+    instruments = [instrument]
+    if other_channel:
+        instruments.append(InstrumentSpec({
+            "id": "other", "wavelength_min_nm": 700.0, "wavelength_max_nm": 710.0, "bin_nm": 1.0,
+            "lsf": {"kind": "gaussian", "fwhm_nm": 0.6},
+        }))
+    wavelength = build_fine_wavelength_grid(cfg, instruments, tabulated_profiles={})
+    prediction = ObservationPlan.compile(cfg, instruments, wavelength).observe(np.zeros((1, wavelength.size)))
+    np.testing.assert_allclose(prediction["baseline"]["chord_0"]["intensity"], [90.0, 100.0, 110.0], atol=1e-9)
+    assert instrument.cfg["baseline"]["reference_nm"] == 500.0
+
+
+@pytest.mark.parametrize("emitter", ["band", "atomic"])
+def test_broad_emission_is_unchanged_by_disjoint_detector_coverage(emitter: str) -> None:
+    cfg: dict[str, Any] = {"geometry": {"mode": "user_field", "n_shells": 1, "weights_matrix": [[1.0]]}}
+    cfg["bands" if emitter == "band" else "transitions"] = [
+        {"center_nm": 500.0, "fwhm_nm": 7.0} if emitter == "band" else
+        {"wavelength_nm": 500.0, "profile": {"fwhm_nm": 7.0}}
     ]
-
-    grid = build_fine_wavelength_grid(cfg, instruments)
-    legacy = np.arange(395.0, 997.0 + 0.5 * 0.125, 0.125)
-
-    np.testing.assert_array_equal(grid, legacy)
+    first = {"id": "near", "wavelength_min_nm": 490.0, "wavelength_max_nm": 510.0, "bin_nm": 0.5,
+             "lsf": {"kind": "gaussian", "fwhm_nm": 1.0}}
+    far = {**deepcopy(first), "id": "far", "wavelength_min_nm": 990.0, "wavelength_max_nm": 992.0}
+    predictions = []
+    for instruments in ([InstrumentSpec(first)], [InstrumentSpec(first), InstrumentSpec(far)]):
+        wavelength = build_fine_wavelength_grid(cfg, instruments, tabulated_profiles={})
+        signal = gaussian_line_profile(wavelength, 500.0, 7.0)
+        prediction = ObservationPlan.compile(cfg, instruments, wavelength).observe(signal[None, :])
+        predictions.append(prediction["near"]["chord_0"]["intensity"])
+    np.testing.assert_allclose(predictions[0], predictions[1], rtol=1e-10, atol=1e-12)

@@ -18,7 +18,7 @@ properties:
         species: {type: string}
         kind: {type: string}
         analysis_role: {type: string, enum: [fit, score]}
-        model_coverage: {type: string, enum: [physical, empirical, unmodeled]}
+        model_coverage: {type: string, enum: [physical, unmodeled]}
         evidence_status:
           type: string
           enum: [illustrative, literature_anchored, validation_candidate]

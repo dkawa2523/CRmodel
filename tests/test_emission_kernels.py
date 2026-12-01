@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+from oescr.data.cross_section_db import CrossSectionLibrary
 from oescr.data.emission_kernels import EmissionKernelError
 from oescr.data.provenance import file_sha256
 from oescr.forward.compiled import compile_case
@@ -104,7 +105,37 @@ def test_compiled_inventory_is_serializable_and_propagates_to_provenance(tmp_pat
     inventory = model.compiled.emission_kernel_inventory
 
     assert inventory["records"] == cfg["emission_kernels"]
-    assert model.predict().provenance["emission_kernels"] == inventory
+    prediction = model.predict_state(audit=True)
+    assert prediction.forward_result is not None
+    assert prediction.forward_result.provenance["emission_kernels"] == inventory
+
+
+def test_inventory_and_rates_use_the_same_loaded_curve_snapshot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    cross_section = tmp_path / "excitation.csv"
+    _write_cross_section(cross_section)
+    cfg = _case(cross_section)
+    expected_hash = cfg["emission_kernels"][0]["evidence"]["process_artifacts"][0]["sha256"]
+    load = CrossSectionLibrary.load
+
+    def load_then_replace(library: CrossSectionLibrary, path: str | Path):
+        curve = load(library, path)
+        if curve.path == str(cross_section.resolve()):
+            cross_section.write_text(
+                "energy_eV,sigma_m2\n0.0,0.0\n1.0,2.0e-20\n10.0,4.0e-20\n",
+                encoding="utf-8",
+            )
+        return curve
+
+    monkeypatch.setattr(CrossSectionLibrary, "load", load_then_replace)
+    prediction = OESCRModel(cfg).predict_state(audit=True)
+    result = prediction.forward_result
+    assert result is not None
+    artifact = result.provenance["emission_kernels"]["records"][0]["evidence"]["process_artifacts"][0]
+    rate_curve = result.zone_diagnostics[0].processes[0]["cross_section"]
+    assert artifact["sha256"] == rate_curve["sha256"] == expected_hash
+    assert file_sha256(cross_section) != expected_hash
 
 
 @pytest.mark.parametrize(

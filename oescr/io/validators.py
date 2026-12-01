@@ -13,9 +13,15 @@ from typing import Any, Dict, Iterable, Mapping
 
 import numpy as np
 
-from ..physics.bands import BAND_EMISSION_PLUGINS, BAND_PROFILE_PLUGINS, BandEmissionPlugin, resolve_band_profile_spec
+from ..physics.bands import (
+    BAND_EMISSION_PLUGINS,
+    BAND_PROFILE_PLUGINS,
+    PHYSICAL_EMISSION_BASIS,
+    BandEmissionPlugin,
+    resolve_band_profile_spec,
+)
 from ..physics.cr_processes import REACTION_FAMILIES, CompiledReactionProcess, compile_reaction_processes
-from ..physics.eedf import EEDF_PLUGINS, resolve_eedf_plugin_spec, validate_energy_grid_limits
+from ..physics.eedf import EEDF_PLUGINS, resolve_eedf_plugin_spec
 from ..physics.rates import REACTION_RATE_PLUGINS, resolve_reaction_rate_spec
 from ..physics.residuals import resolve_external_densities
 from ..physics.trapping import TRAPPING_PLUGINS, resolve_trapping_spec
@@ -30,7 +36,7 @@ class ConfigSemanticError(ValueError):
     pass
 
 
-_RATE_BAND_KINDS = {"effective_excitation_band", "electron_impact_photon_band"}
+_RATE_BAND_KINDS = {"electron_impact_photon_band"}
 
 
 def _validate_unique_ids(items: Iterable[Mapping[str, Any]], section: str) -> None:
@@ -145,19 +151,6 @@ def _validate_transition_plugins(case_cfg: Mapping[str, Any], external_names: se
 
 
 def _validate_band_plugins(case_cfg: Mapping[str, Any], available_sources: set[str]) -> None:
-    emission_mode = str(case_cfg.get("emission_mode", "physical"))
-    empirical_kinds = {"effective_excitation_band", "effective_density_band"}
-    empirical_ids = [
-        str(band.get("id", "<unknown>"))
-        for band in case_cfg.get("bands", [])
-        if str(band.get("kind")) in empirical_kinds
-    ]
-    if empirical_ids and emission_mode != "empirical":
-        raise ConfigSemanticError(
-            "Legacy effective bands require emission_mode='empirical'; "
-            f"affected bands: {', '.join(empirical_ids)}."
-        )
-
     for band in case_cfg.get("bands", []):
         if str(band["kind"]) in _RATE_BAND_KINDS:
             rate_spec = resolve_reaction_rate_spec(band)
@@ -203,6 +196,9 @@ def prepare_case_physics(
         raise ConfigSemanticError(str(exc)) from exc
     bands = cfg.get("bands", [])
     band_emitters = {str(band["id"]): BAND_EMISSION_PLUGINS.validate(str(band["kind"]), band) for band in bands}
+    for band_id, emitter in band_emitters.items():
+        if emitter.output_basis != PHYSICAL_EMISSION_BASIS:
+            raise ConfigSemanticError(f"Band '{band_id}' must emit spectral radiant power in {PHYSICAL_EMISSION_BASIS}.")
     requires_electron_density = any(
         reaction.family == "electron_impact" or reaction.source_state == "e" or "e" in reaction.colliders
         for reaction in reactions
@@ -270,18 +266,17 @@ def _validate_inverse_parameters(case_cfg: Mapping[str, Any], inv_cfg: Mapping[s
                 f"Inverse parameter '{parameter['name']}' targets reporting-only path "
                 f"'{parameter_path}', which cannot change a predicted spectrum."
             )
-        if tokens in {("energy_grid", "n_points"), ("geometry", "n_shells")}:
+        if parameter_root in {"energy_grid", "numerics"}:
+            raise ConfigSemanticError(f"Numerical settings are fixed during inversion: {parameter_path}.")
+        if tokens == ("geometry", "n_shells"):
             raise ConfigSemanticError(f"Discrete grid counts are fixed during inversion: {parameter_path}.")
         if tokens[:2] == ("gas_mixture", "fractions"):
             raise ConfigSemanticError(
                 f"Gas mixture fractions are fixed during inversion: {parameter_path}. "
                 "Independent bounds cannot preserve their unit sum."
             )
-        if case_cfg["eedf"]["kind"] == "eedf_tabulated":
-            if parameter_root == "eedf":
-                raise ConfigSemanticError("Tabulated EEDF samples are prescribed inputs and cannot be fitted as free parameters.")
-            if parameter_root == "energy_grid":
-                raise ConfigSemanticError(f"The tabulated EEDF defines the energy range, so {parameter_path} cannot be fitted.")
+        if case_cfg["eedf"]["kind"] == "eedf_tabulated" and parameter_root == "eedf":
+            raise ConfigSemanticError("Tabulated EEDF samples are prescribed inputs and cannot be fitted as free parameters.")
         if parameter_root == "instruments" and len(tokens) > 2:
             instrument_field = tokens[2]
             if instrument_field in {
@@ -331,15 +326,6 @@ def _validate_inverse_parameter_box(
             validate_document(endpoint, "case")
         except ConfigSchemaError as exc:
             raise ConfigSemanticError(f"Invalid inverse {side} bounds. {exc}") from exc
-
-    if parameter_bounds.keys() & {"energy_grid.min_eV", "energy_grid.max_eV"}:
-        narrowest_grid = lower["energy_grid"].copy()
-        if "min_eV" in upper["energy_grid"]:
-            narrowest_grid["min_eV"] = upper["energy_grid"]["min_eV"]
-        try:
-            validate_energy_grid_limits(narrowest_grid)
-        except ValueError as exc:
-            raise ConfigSemanticError(f"Invalid inverse energy_grid bounds. {exc}") from exc
 
     for zone in sorted(eedf_zones):
         lo_spec = resolve_eedf_plugin_spec(lower, zone)

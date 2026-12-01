@@ -28,7 +28,9 @@ from oescr.physics.rates import resolve_reaction_rate_spec
 SOURCE = Path(__file__).resolve().parents[1] / "examples/validation/tsagkaridis_2025_ar_ccp/source.yaml"
 
 
-def _direct_population_response(pack: dict[str, Any]) -> tuple[np.ndarray, np.ndarray, dict[str, str]]:
+def _direct_population_response(
+    pack: dict[str, Any], library: CrossSectionLibrary,
+) -> tuple[np.ndarray, np.ndarray, dict[str, str]]:
     """Return the cone generators for independent, optically thin coronal states."""
 
     states = {state["id"] for state in pack["states"]}
@@ -46,7 +48,6 @@ def _direct_population_response(pack: dict[str, Any]) -> tuple[np.ndarray, np.nd
     if any(transition["lower"] in states or transition.get("trapping") for transition in pack["transitions"]):
         raise ValueError("The population check requires optically thin, independent radiative losses.")
 
-    library = CrossSectionLibrary()
     state_ids = [state["id"] for state in pack["states"]]
     rate_specs = [resolve_reaction_rate_spec(reactions[state], case_cfg=pack) for state in state_ids]
     if any(spec["kind"] != "cross_section_file" for spec in rate_specs):
@@ -107,8 +108,9 @@ def run_benchmark(source_path: Path = SOURCE) -> dict[str, Any]:
         raise ValueError(f"Population data do not match their source record: {data_file}")
     pack_path = resolve_path(source, source["model_pack"])
     pack, _ = compose_species_packs({"species_packs": [{"yaml_file": str(pack_path)}]})
-    compile_emission_kernel_inventory(pack)
-    knots, response, cross_section_hashes = _direct_population_response(pack)
+    cross_sections = CrossSectionLibrary()
+    compile_emission_kernel_inventory(pack, cross_sections)
+    knots, response, cross_section_hashes = _direct_population_response(pack, cross_sections)
     state_ids = [state["id"] for state in pack["states"]]
     conditions: dict[tuple[float, int], dict[str, dict[str, str]]] = defaultdict(dict)
     for row in csv.DictReader(io.StringIO(table)):

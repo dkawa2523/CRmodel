@@ -43,7 +43,7 @@ def resolve_window_policy(window: Mapping[str, Any]) -> WindowPolicy:
         name = str(window.get("name", "<unnamed>"))
         raise ValueError(
             f"Window '{name}' declares analysis_role='fit' but model_coverage="
-            f"'{model_coverage}'; use analysis_role='score' for empirical or unmodeled windows."
+            f"'{model_coverage}'; use analysis_role='score' for unmodeled windows."
         )
     return WindowPolicy(
         analysis_role=analysis_role,

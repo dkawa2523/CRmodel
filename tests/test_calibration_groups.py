@@ -176,10 +176,9 @@ def test_absolute_loader_uses_default_or_explicit_calibration_group(tmp_path) ->
         "measurements": [
             {
                 "instrument_id": "uvvis",
-                "files": ["first.csv", "second.csv"],
-                "ids": ["first", "second"],
-                "prediction_keys": ["chord_0", "chord_0"],
-            }
+                "file": "first.csv", "id": "first", "prediction_key": "chord_0",
+            },
+            {"instrument_id": "uvvis", "file": "second.csv", "id": "second", "prediction_key": "chord_0"},
         ],
     }
 
@@ -191,7 +190,7 @@ def test_absolute_loader_uses_default_or_explicit_calibration_group(tmp_path) ->
 
     explicit_inverse = {
         **base_inverse,
-        "measurements": [{**base_inverse["measurements"][0], "calibration_group_id": "session-a"}],
+        "measurements": [{**item, "calibration_group_id": "session-a"} for item in base_inverse["measurements"]],
     }
     explicit_loaded = load_canonical_measurements(
         {**explicit_inverse, "measurements": normalize_measurement_bindings(explicit_inverse)}, calibrations,

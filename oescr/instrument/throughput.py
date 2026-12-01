@@ -11,6 +11,10 @@ THROUGHPUT_PLUGINS: PluginRegistry["ThroughputPlugin"] = PluginRegistry("through
 
 
 class ThroughputPlugin(PluginBase):
+    def max_step_nm(self, cfg: Mapping[str, Any]) -> float | None:
+        """Return the wavelength step needed to resolve this transmission curve."""
+        return None
+
     @abstractmethod
     def evaluate(self, cfg: Mapping[str, Any], wavelength_nm: np.ndarray) -> np.ndarray:
         raise NotImplementedError
@@ -65,6 +69,9 @@ class _TabulatedThroughput(ThroughputPlugin):
         wl = np.asarray(cfg["wavelength_nm"], dtype=float)
         val = np.asarray(cfg["values"], dtype=float)
         return np.interp(wavelength_nm, wl, val, left=val[0], right=val[-1])
+
+    def max_step_nm(self, cfg: Mapping[str, Any]) -> float:
+        return float(np.min(np.diff(cfg["wavelength_nm"]))) / 8.0
 
 
 THROUGHPUT_PLUGINS.register(_ConstantThroughput())

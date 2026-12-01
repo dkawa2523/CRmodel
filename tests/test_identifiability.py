@@ -121,8 +121,12 @@ def test_singular_directions_name_the_unobservable_parameter_combination() -> No
 
 
 def test_measurement_observability_excludes_priors_and_regularization() -> None:
-    benchmark = ROOT / "examples" / "benchmarks" / "cl2_ar_icp_fuller2001"
-    solver = InverseSolver.from_yaml(benchmark / "case_init.yaml", benchmark / "inverse.yaml")
+    benchmark = ROOT / "examples" / "benchmarks" / "common_state_ar_o2"
+    inverse = load_yaml(benchmark / "inverse.yaml")
+    parameter = inverse["parameters"][0]
+    case = load_yaml(benchmark / "case_init.yaml")
+    inverse["priors"] = [{"type": "gaussian", "path": parameter["path"], "mean": 3.0, "sigma": 1.0}]
+    solver = InverseSolver(case, inverse)
 
     data_residual, _ = solver.evaluate_case(solver.case_cfg, include_constraints=False)
     objective_residual, _ = solver.evaluate_case(solver.case_cfg)
@@ -230,7 +234,7 @@ def test_profiled_gain_keeps_shape_information_separate_from_gain_prior() -> Non
     assert fit.uncertainty["std_opt_space"]["electron_density_m3"] > 0.0
 
 
-@pytest.mark.parametrize("gain_scope", ["chord", "instrument"])
+@pytest.mark.parametrize("gain_scope", ["observation", "instrument"])
 def test_profiled_gain_resolves_roundoff_with_mixed_whitening(tmp_path: Path, gain_scope: str) -> None:
     example = ROOT / "examples" / "use_cases" / "two_band"
     inv_cfg = load_yaml(example / "inverse_absolute.yaml")

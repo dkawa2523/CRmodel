@@ -133,7 +133,7 @@ def _score_holdout(
     heldout_kernels = set()
     for record in records:
         score = record.used_for_score
-        if score is None or record.sigma is None or np.any(record.used_for_fit & score):
+        if record.sigma is None or np.any(record.used_for_fit & score):
             raise ValueError(f"Benchmark observation '{record.observation_id}' requires disjoint score pixels and sigma.")
         masks = {name: np.zeros_like(score) for name in residuals if name != "all"}
         for window in record.windows:

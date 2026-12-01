@@ -22,7 +22,6 @@ def _solve(cfg: dict, external_densities: dict[str, float]):
         RateCalculator(energy_eV, CrossSectionLibrary()),
     )
     return solver.solve_zone(
-        0,
         external_densities,
         np.asarray([1.0, 1.0]),
     )
@@ -93,7 +92,10 @@ def test_three_level_cascade_matches_closed_form_branching_and_photon_rates() ->
             "gas_temperature_K": 300.0,
             "fractions": {"X": 1.0},
         },
-        "geometry": {"mode": "chordavg"},
+        "geometry": {
+            "mode": "user_field", "n_shells": 1,
+            "weights_matrix": [[1.0]], "weights_unit": "dimensionless",
+        },
         "plasma_state": {"radicals": {"G": [ground_density_m3]}},
         "eedf": {"kind": "te_maxwell", "zones": [{"te_eV": 2.0}]},
         "instruments": [
@@ -140,7 +142,8 @@ def test_three_level_cascade_matches_closed_form_branching_and_photon_rates() ->
         "wall": {"model": "none"},
     }
 
-    result = OESCRModel(cfg).predict()
+    result = OESCRModel(cfg).predict_state(audit=True).forward_result
+    assert result is not None
     source_m3_s = ground_density_m3 * pump_rate_s_1
     expected_upper_m3 = source_m3_s / (upper_to_middle_s_1 + upper_to_ground_s_1)
     expected_middle_m3 = upper_to_middle_s_1 * expected_upper_m3 / middle_to_ground_s_1
@@ -191,7 +194,8 @@ def test_fixed_upper_density_drives_both_radiative_emission_and_solved_cascade()
     ])
     cfg["instruments"][0]["wavelength_max_nm"] = 705.0
     model = OESCRModel(cfg)
-    result = model.predict()
+    result = model.predict_state(audit=True).forward_result
+    assert result is not None
     expected_middle = fixed_upper * 4.0 / 5.0
     assert result.zone_populations[0]["middle"] == pytest.approx(expected_middle)
     expected_power = const.h * const.c / (4.0 * np.pi) * (
@@ -231,7 +235,7 @@ def test_steady_cr_rejects_closed_transfers_despite_roundoff(method: str) -> Non
     solver = AtomicCRSolver(cfg, StateRegistry(cfg), RateCalculator(energy_eV, CrossSectionLibrary()))
 
     with pytest.raises(ValueError, match="no unique steady-state solution.*A, B, C"):
-        getattr(solver, method)(0, {"G": 1.0}, np.ones_like(energy_eV))
+        getattr(solver, method)({"G": 1.0}, np.ones_like(energy_eV))
 
 
 def test_steady_cr_checks_particle_balance_before_rounding_small_loss() -> None:
@@ -249,3 +253,43 @@ def test_steady_cr_checks_particle_balance_before_rounding_small_loss() -> None:
     }
     with pytest.raises(ValueError, match="conserve the external particle balance"):
         _solve(cfg, {"G": 1.0})
+
+
+@pytest.mark.parametrize("audit", [None, False, True])
+def test_steady_cr_rejects_unbalanced_component_beside_independent_source(audit: bool | None) -> None:
+    cfg = {
+        "gas_mixture": {
+            "total_pressure_Pa": 0.0, "gas_temperature_K": 300.0, "fractions": {"X": 1.0},
+        },
+        "geometry": {
+            "mode": "user_field", "n_shells": 1,
+            "weights_matrix": [[1.0]], "weights_unit": "dimensionless",
+        },
+        "plasma_state": {"radicals": {"G": [1.0]}},
+        "eedf": {"kind": "te_maxwell", "zones": [{"te_eV": 2.0}]},
+        "instruments": [{
+            "id": "scan", "wavelength_min_nm": 499.0, "wavelength_max_nm": 501.0, "bin_nm": 0.1,
+        }],
+        "states": [{"id": state, "energy_eV": 2.0} for state in ("A", "B", "D")],
+        "reactions": [
+            {
+                "id": f"{source}_to_{target}", "kind": "first_order",
+                "source_state": source, "target_state": target, "coefficient_s-1": rate,
+            }
+            for source, target, rate in [
+                ("G", "A", 1.0e-10), ("A", "B", 1.0e8), ("B", "A", 1.0e8),
+                ("G", "D", 1.0), ("D", "G", 1.0),
+            ]
+        ],
+        "transitions": [{
+            "id": "A_to_G", "upper": "A", "lower": "G", "wavelength_nm": 500.0, "A_s-1": 1.0e-8,
+        }],
+    }
+    # The isolated A/B solution is inaccurate by 33%, but its external error
+    # is only 3.3e-11. A global check hides that error behind D's unit source.
+    with pytest.raises(ValueError, match="conserve the external particle balance"):
+        model = OESCRModel(cfg)
+        if audit is None:
+            model.predict_spectra()
+        else:
+            model.predict_state(audit=audit)

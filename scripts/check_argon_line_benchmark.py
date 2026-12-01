@@ -79,7 +79,8 @@ def run_benchmark(source_path: Path = SOURCE) -> dict[str, Any]:
 
     packs = [PACKS / name for name in ("ar_4p_six_kernel_candidate.yaml", "ar_4p_alexis_extension.yaml")]
     case, _ = compose_species_packs({"species_packs": [{"yaml_file": str(path)} for path in packs]})
-    inventory = compile_emission_kernel_inventory(case)
+    cross_sections = CrossSectionLibrary()
+    inventory = compile_emission_kernel_inventory(case, cross_sections)
     registry = StateRegistry(case)
     if any(
         reaction["kind"] != "electron_excitation" or reaction["source_state"] != "Ar" for reaction in case["reactions"]
@@ -90,9 +91,9 @@ def run_benchmark(source_path: Path = SOURCE) -> dict[str, Any]:
     electron = source["electron_reference"]
     energy = np.linspace(0.0, 160.0, 3201)
     eedf = maxwell_energy_pdf(energy, float(electron["electron_temperature_eV"]))
-    solver = AtomicCRSolver(case, registry, RateCalculator(energy, CrossSectionLibrary()))
+    solver = AtomicCRSolver(case, registry, RateCalculator(energy, cross_sections))
     # The arbitrary ground density cancels in all ratios of this direct, thin model.
-    population = solver.solve_populations(0, {"Ar": 1.0, "e": float(electron["electron_density_m3"])}, eedf)
+    population = solver.solve_populations({"Ar": 1.0, "e": float(electron["electron_density_m3"])}, eedf)
     transitions = {transition["id"]: transition for transition in case["transitions"]}
 
     modeled_rows = [row for row in rows if row["transition_id"] in transitions]

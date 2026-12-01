@@ -27,15 +27,15 @@ cases:
       electron_temperature_eV: 2.8
       electron_density_m3: 3.0e+16
     oescr:
-      electron_temperature_eV: 3.505343688957672
-      electron_density_m3: 1.974235225736872e+16
+      electron_temperature_eV: 3.5053436771094653
+      electron_density_m3: 1.97423525435206e+16
   relative_errors:
     initial:
       te_relative: 0.20000000000000007
       ne_relative: 0.5
     oescr:
-      te_relative: 0.0015267682736206378
-      ne_relative: 0.012882387131563977
+      te_relative: 0.0015267648884187413
+      ne_relative: 0.012882372823969979
   spectral_metrics:
     truth:
       fit_nrmse_vs_measurement: 0.01320099006653826
@@ -46,13 +46,13 @@ cases:
       held_out_nrmse_vs_truth: 0.48618455859465903
       held_out_nrmse_vs_measurement: 0.48580539374005666
     oescr:
-      fit_nrmse_vs_measurement: 0.012008627967179579
-      held_out_nrmse_vs_truth: 0.006366331369068086
-      held_out_nrmse_vs_measurement: 0.023381781758370256
+      fit_nrmse_vs_measurement: 0.01200862759486156
+      held_out_nrmse_vs_truth: 0.006366331440752063
+      held_out_nrmse_vs_measurement: 0.02338178177321339
   objective:
     truth: 36.41298098031903
     initial: 2876.104449739708
-    oescr: 35.97506373224922
+    oescr: 35.97506373225174
   numerical_refinement:
     energy_grid: 0.0007715205509784531
     wavelength_grid: 5.599730750547682e-05
@@ -66,17 +66,17 @@ cases:
         value: true
         passed: true
       oescr_te_relative:
-        value: 0.0015267682736206378
+        value: 0.0015267648884187413
         operator: <
         threshold: 0.05
         passed: true
       oescr_ne_relative:
-        value: 0.012882387131563977
+        value: 0.012882372823969979
         operator: <
         threshold: 0.05
         passed: true
       oescr_held_out_truth_nrmse:
-        value: 0.006366331369068086
+        value: 0.006366331440752063
         operator: <
         threshold: 0.05
         passed: true
@@ -89,7 +89,7 @@ cases:
   local_sensitivity:
     rank_estimate: 2
     n_parameters: 2
-    condition_number: 17.899899224851943
+    condition_number: 17.89989934522537
     n_observations: 54
 - case: ar_cl2
   status: fail
@@ -122,15 +122,15 @@ cases:
       electron_temperature_eV: 3.2
       electron_density_m3: 2.4e+16
     oescr:
-      electron_temperature_eV: 3.753796220789852
-      electron_density_m3: 2.0521173172144144e+16
+      electron_temperature_eV: 3.7537975256118044
+      electron_density_m3: 2.052114416274414e+16
   relative_errors:
     initial:
       te_relative: 0.19999999999999996
       ne_relative: 0.5
     oescr:
-      te_relative: 0.06155094480253698
-      ne_relative: 0.2825733232590091
+      te_relative: 0.06155061859704891
+      ne_relative: 0.2825715101715087
   spectral_metrics:
     truth:
       fit_nrmse_vs_measurement: 0.011601749893538927
@@ -141,13 +141,13 @@ cases:
       held_out_nrmse_vs_truth: 0.1198772636461335
       held_out_nrmse_vs_measurement: 0.11629421296848652
     oescr:
-      fit_nrmse_vs_measurement: 0.009946807028545673
-      held_out_nrmse_vs_truth: 0.11720444184716301
-      held_out_nrmse_vs_measurement: 0.12306648059939458
+      fit_nrmse_vs_measurement: 0.00994680397330918
+      held_out_nrmse_vs_truth: 0.11720373664822001
+      held_out_nrmse_vs_measurement: 0.12306577410335068
   objective:
     truth: 24.751254956731238
     initial: 3452.6824378285296
-    oescr: 24.603175486986622
+    oescr: 24.603175486987723
   numerical_refinement:
     energy_grid: 0.0006287095546349315
     wavelength_grid: 5.619325298441255e-05
@@ -161,17 +161,17 @@ cases:
         value: true
         passed: true
       oescr_te_relative:
-        value: 0.06155094480253698
+        value: 0.06155061859704891
         operator: <
         threshold: 0.05
         passed: false
       oescr_ne_relative:
-        value: 0.2825733232590091
+        value: 0.2825715101715087
         operator: <
         threshold: 0.05
         passed: false
       oescr_held_out_truth_nrmse:
-        value: 0.11720444184716301
+        value: 0.11720373664822001
         operator: <
         threshold: 0.05
         passed: false
@@ -185,5 +185,5 @@ cases:
   local_sensitivity:
     rank_estimate: 2
     n_parameters: 2
-    condition_number: 238.9987350824755
+    condition_number: 238.99856513828007
     n_observations: 72

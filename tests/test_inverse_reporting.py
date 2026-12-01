@@ -94,6 +94,7 @@ def test_write_fit_result_uses_one_shared_output_contract(tmp_path: Path) -> Non
             pixel_width_nm=np.asarray([1.0, 1.0]),
             detector_indices=np.asarray([7, 8]),
             valid_pixels=np.asarray([True, False]),
+            used_for_score=np.asarray([False, False]),
             ratio_pairs_used=["example_ratio"],
         )
     ]
@@ -110,9 +111,9 @@ def test_write_fit_result_uses_one_shared_output_contract(tmp_path: Path) -> Non
     spectrum_path = tmp_path / result["spectral_fits"][0]["file"]
     assert spectrum_path.name == "00_view_0.csv"
     assert spectrum_path.read_text(encoding="utf-8").splitlines() == [
-        "wavelength_nm,measured,predicted,residual,sigma,used_for_fit,pixel_status,pixel_width_nm,detector_indices,valid_pixels",
-        "500.0,2.0,2.1,0.10000000000000009,0.2,1,valid,1.0,7,1",
-        "501.0,3.0,2.9,-0.10000000000000009,0.3,0,invalid,1.0,8,0",
+        "wavelength_nm,measured,predicted,residual,sigma,used_for_fit,pixel_status,pixel_width_nm,detector_indices,valid_pixels,used_for_score",
+        "500.0,2.0,2.1,0.10000000000000009,0.2,1,valid,1.0,7,1,0",
+        "501.0,3.0,2.9,-0.10000000000000009,0.3,0,invalid,1.0,8,0,0",
     ]
     assert optimized_case["eedf"]["zones"] == [{"te_eV": 3.5}]
     assert resolve_path(
@@ -220,11 +221,3 @@ def test_load_fit_result_rejects_audit_path_traversal(tmp_path: Path) -> None:
     assert compact["audit"]["uncertainty"]["file"] == "../uncertainty.yaml"
     with pytest.raises(ValueError, match="relative path below the result directory"):
         load_fit_result(tmp_path / "result.yaml", include_audit=True)
-
-
-def test_load_fit_result_resolves_validity_for_old_results(tmp_path: Path) -> None:
-    source = tmp_path / "result.yaml"
-    save_yaml({"success": True, "assessment": {"measurement_objective": "undefined"}}, source)
-    result = load_fit_result(source)
-    assert result["success"] is True
-    assert result["measurement_defined"] is False

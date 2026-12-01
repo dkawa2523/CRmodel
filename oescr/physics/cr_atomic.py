@@ -244,7 +244,6 @@ class AtomicCRSolver:
 
     def solve_zone(
         self,
-        zone_idx: int,
         external_densities: Dict[str, float],
         eedf_pdf: np.ndarray,
         *,
@@ -266,7 +265,6 @@ class AtomicCRSolver:
 
     def solve_populations(
         self,
-        zone_idx: int,
         external_densities: Dict[str, float],
         eedf_pdf: np.ndarray,
         *,

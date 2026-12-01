@@ -205,8 +205,6 @@ def _observation_errors(
     fit, score, measured_fit, measured_score, true_score = {}, {}, {}, {}, {}
     for record in records:
         selected, held_out = record.used_for_fit, record.used_for_score
-        if held_out is None or record.detector_indices is None:
-            raise ValueError("Recovery scoring requires the prepared detector observation.")
         key = record.observation_id
         if np.any(selected):
             fit[key] = {"wavelength_nm": record.wavelength_nm[selected], "intensity": record.predicted[selected]}

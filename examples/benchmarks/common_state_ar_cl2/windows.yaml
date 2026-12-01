@@ -7,7 +7,7 @@ windows:
     center_nm: 725.662
     half_width_nm: 1.8
     analysis_role: score
-    model_coverage: empirical
+    model_coverage: unmodeled
     evidence_status: illustrative
   - name: ar750_fit
     family: Ar
@@ -25,7 +25,7 @@ windows:
     center_nm: 754.707
     half_width_nm: 1.8
     analysis_role: score
-    model_coverage: empirical
+    model_coverage: unmodeled
     evidence_status: illustrative
   - name: ar763_fit
     family: Ar
@@ -52,7 +52,7 @@ windows:
     center_nm: 822.2
     half_width_nm: 1.8
     analysis_role: score
-    model_coverage: empirical
+    model_coverage: unmodeled
     evidence_status: illustrative
   - name: ar922_fit
     family: Ar

@@ -1,40 +1,25 @@
-# OESCR extension workflow
+# Data extension workflow
 
-This is the shortest supported path for adding spectroscopic content without
-editing unrelated forward or inverse orchestration. Prefer data and YAML
-composition when the governing equation already exists. Add a plugin only when
-the calculation itself changes.
+Identify which source, transfer, loss or emission the case needs. An existing equation can usually be applied by selecting data in YAML. A different equation uses the applicable [plugin interface](plugin_interfaces.md). The case supplies the physical conditions under which the selected data are used.
 
-## Data and configuration edit points
+## Select the records
 
-| Addition | Owning file or section | Required public fields | Core-code change |
-|---|---|---|---|
-| Species/emitter pack | a YAML file such as `examples/data/species_packs/o_777_reduced.yaml` | `kind: oescr_species_pack`; provenance `metadata`; one or more of `states`, `reactions`, `transitions`, `bands` | none |
-| Pack selection | case `species_packs` | `yaml_file`; optional `namespace` | none |
-| Electron-impact cross section | CSV beside the owning data pack | columns `energy_eV,sigma_m2`; comment metadata should identify source, process, and evidence status | none |
-| Native LXCat import | external native text plus `scripts/prepare_lxcat_cross_sections.py` | immutable raw-file hash, database, exact process label, row count, energy range, numeric digest | none |
-| Cross-section use | one `reactions` or physical `bands` entry | `cross_section_file` as the exclusive rate source; reaction/band identifiers and physical fields | none |
-| Atomic state | pack or case `states` | `id`, `species`, `energy_eV`, `solve`; `mass_amu` when wall loss requires it | none |
-| Radiative branch | pack or case `transitions` | `id`, `upper`, `lower`, `wavelength_nm`, `A_s-1`; optional `profile` and trapping data | none |
-| Physical photon band | pack or case `bands` | `id`, `kind: electron_impact_photon_band`, `source_density_key`, exactly one rate source, `photon_yield`, profile fields; optional `branching_ratio` | none |
-| Empirical band | pack or case `bands` with `emission_mode: empirical` | an effective band `kind`, its source density, coefficient/rate source, and profile | none; never use for absolute inference |
-| Built-in EEDF selection | case `eedf` | registered `kind` and one zone-local mapping in `zones` per shell | none |
-| Instrument selection | case `instruments` | inline instrument fields or `yaml_file`; a stable `id` | none |
+| Addition | Where to define it | Information to supply |
+| --- | --- | --- |
+| State | Case or species pack | Stable `id`, species, excitation energy, and whether the population is solved. Include particle mass for active thermal wall loss. |
+| Reaction | Case or species pack | Source/target assignments, applicable collider keys, and exactly the coefficient or rate source owned by that reaction family. |
+| Radiative branch | Case or species pack | Upper and lower states, wavelength, transition probability in s⁻¹ and optional profile or trapping. |
+| Physical molecular band | Case or species pack | `electron_impact_photon_band`, source-density key, one rate source, photon yield and profile, and optional branching ratio. |
+| Electron-impact cross section | CSV next to the owning records | `energy_eV,sigma_m2`, source and exact process assignment. |
+| EEDF or instrument selection | Case | One zone mapping per shell for the selected EEDF family and a stable channel ID for each instrument. |
 
-Cross-section and profile paths inside a pack are resolved relative to the pack
-file, not the case. Each rate-bearing reaction or band must have exactly one
-rate source. A state pack should include every radiative branch needed for its
-population balance; omitting unobserved branches changes predicted photon
-yields.
+Cross-section and profile paths inside a pack are relative to that pack file. Include radiative branches that contribute to population balance. A branch outside the detector range still affects the state's lifetime and the predicted photon yield. [Case fields](io_spec.md#case-yaml) · [Reduced CR model](physics_models.md#reduced-cr-model)
 
-Native LXCat downloads are not copied into the repository. Inventory the whole
-file first, then export only explicitly selected process labels. The shared
-`oescr.data.lxcat` adapter owns native parsing; validation scripts must not
-implement private LXCat parsers. The public read API is also available through
-`oescr.api`. Export does not smooth, rescale, fit, or invent missing collision
-channels.
+Keep native LXCat downloads as external source records. Inventory the file, identify processes by database and exact label and export the selected processes with `scripts/prepare_lxcat_cross_sections.py`. Its shared parser in `scripts/lxcat.py` also serves validation tools. The export preserves the curve values in standard CSV. Record the original hash, numeric digest, row count and energy range. A known-zero threshold can be declared when the first row is the physical threshold with zero cross section. [Threshold and coverage](physics_models.md#cross-section-coverage)
 
-The checked-in multi-gas example composes two independent packs:
+## Compose case data
+
+A reusable pack uses `kind: oescr_species_pack` and contains state, reaction, transition, band or emission-kernel records. Record its sources and evidence in `metadata`. Select the pack by `yaml_file`. The mixed-gas example selects these packs:
 
 ```yaml
 species_packs:
@@ -43,33 +28,25 @@ species_packs:
     namespace: oxygen
 ```
 
-The O pack owns its reduced state, excitation, quenching, and transition. The
-case still owns plasma composition and source densities. This remains a
-reduced OESCR model and does not introduce global chemistry.
+The Ar pack owns reusable levels and radiative branches, and the case chooses Ar excitation processes. The O pack owns its reduced state, excitation, quenching and transition. The case also supplies the parent gas conditions and external particle densities. [Mixed-gas case](../examples/case_truth_cf4_o2_ar.yaml)
 
 ## ID and override policy
 
-Pack composition appends each selected pack. A namespace prefixes pack-local IDs and
-rewrites their internal state references; external collider and source-density
-keys remain unchanged. Duplicate IDs after namespacing are errors and are
-never silently overwritten.
+Pack selection appends its records. A namespace prefixes pack-local IDs and rewrites their internal references while preserving the physical species and external density keys. Duplicate IDs are rejected after composition. To use another version of a pack, change its selection. To use two variants in one case, give them distinct namespaces.
 
-There is no implicit merge, delete, or override operation. To replace a pack,
-remove its case entry and select a replacement pack. To retain two variants in
-one process, give them distinct namespaces. This policy keeps the compiled
-model unambiguous and avoids order-dependent configuration behavior.
+## Evidence for emission kernels
+
+Use `metadata.source_artifacts` to record named source files with `file` and `sha256`. Pack preparation verifies each content hash and records the file identity in audit provenance.
+
+An `emission_kernels` record connects one `upper_state` to its `process_ids` and `transition_ids`. Declare the `pathway` and supply `evidence` for status, source reference and limitations. If `evidence.process_artifacts` gives a hash for a reaction, preparation checks it against the loaded cross-section data used to calculate rates. Several measured branches can depend on the same upper-level population. Account for that shared dependence when assigning a window or assessing the number of independent responses. [Ar six-kernel pack](../examples/data/species_packs/ar_4p_six_kernel_candidate.yaml)
 
 ## Verification
 
-For the composed Ar/O example, run:
+For the composed mixed-gas case, use the standard forward command and the existing model-contract tests:
 
-```text
-oescr forward examples/case_truth_cf4_o2_ar.yaml --out .local_outputs/multigas --audit
-pytest tests/test_model_contracts.py -q
+```bash
+oescr forward examples/case_truth_cf4_o2_ar.yaml --out .local_outputs/multigas_forward --audit
+python -m pytest tests/test_model_contracts.py -q
 ```
 
-The regression test checks namespace isolation, two-pack provenance, internal
-reference rewriting, pack-relative cross-section rebasing, and duplicate-ID
-rejection. Forward diagnostics provide the final cross-section hash and EEDF
-coverage used by the calculation. For a change to the governing equation, use
-the [plugin interfaces](plugin_interfaces.md).
+Use the audit to check the included pathways, cross-section provenance, EEDF coverage and population balance. The tests cover namespacing, references, paths and duplicate IDs. When removing a pack, check that the remaining model retains the intended supply and loss terms and that each fitted parameter and window still resolves. If packs are physically coupled, check the affected populations. [Verification by change type](developer_guide.md#responsibilities-for-checks)

@@ -25,10 +25,12 @@ class InstrumentSpec:
         baseline = self._cfg["baseline"]
         self._throughput = THROUGHPUT_PLUGINS.validate(str(throughput["kind"]), throughput)
         self._lsf = LSF_PLUGINS.validate(str(lsf["kind"]), lsf)
-        self._baseline = BASELINE_PLUGINS.validate(str(baseline["kind"]), baseline)
         self._calibration = CalibrationTransform.from_instrument_config(self._cfg)
         self._wavelength_nm = instrument_wavelength_grid_nm(self._cfg)
         self._edges_nm = detector_bin_edges_nm(self._wavelength_nm)
+        if baseline["kind"] == "polynomial":
+            baseline.setdefault("reference_nm", float(self._wavelength_nm.mean()))
+        self._baseline = BASELINE_PLUGINS.validate(str(baseline["kind"]), baseline)
         if "wavelength_grid_file" in self._cfg:
             # Downstream inverse binding uses the same grid snapshot as prediction.
             del self._cfg["wavelength_grid_file"]
@@ -61,12 +63,19 @@ class InstrumentSpec:
         return self._wavelength_nm.copy()
 
     @property
-    def lsf_widths_nm(self) -> tuple[float, ...]:
-        return self._lsf_widths_nm
-
-    @property
     def has_long_wings(self) -> bool:
         return self._lsf.has_long_wings
+
+    @property
+    def sampling_step_nm(self) -> float:
+        steps = [float(np.min(np.diff(self._wavelength_nm))) / 8.0]
+        steps.extend(width / 8.0 for width in self._lsf_widths_nm)
+        throughput_step = self._throughput.max_step_nm(self._cfg["throughput"])
+        if throughput_step is not None:
+            if not np.isfinite(throughput_step) or throughput_step <= 0.0:
+                raise ValueError("Throughput sampling step must be finite and positive.")
+            steps.append(throughput_step)
+        return min(steps)
 
     def padding_nm(self, dx_nm: float) -> float:
         """Cover the detector edges, discrete LSF and configured shift."""
@@ -78,18 +87,14 @@ class InstrumentSpec:
 
     def fine_grid_nm(
         self,
-        oversample: int = 8,
-        padding_nm: float = 5.0,
         *,
         max_step_nm: float | None = None,
     ) -> np.ndarray:
         coarse = self._wavelength_nm
-        dx = float(np.min(np.diff(coarse))) / oversample
-        if self.lsf_widths_nm:
-            dx = min(dx, min(self.lsf_widths_nm) / oversample)
+        dx = self.sampling_step_nm
         if max_step_nm is not None:
             dx = min(dx, max_step_nm)
-        padding = max(padding_nm, self.padding_nm(dx))
+        padding = self.padding_nm(dx)
         return np.arange(coarse.min() - padding, coarse.max() + padding + 0.5 * dx, dx)
 
     def observe(self, fine_wavelength_nm: np.ndarray, fine_intensity: np.ndarray) -> Dict[str, Any]:

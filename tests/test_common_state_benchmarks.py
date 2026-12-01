@@ -29,7 +29,7 @@ def test_cl_pack_declares_effective_emitter_limit() -> None:
     cl_windows = [window for window in registry["windows"] if window["family"].startswith("Cl")]
     assert cl_windows
     assert all(window["analysis_role"] == "score" for window in cl_windows)
-    assert all(window["model_coverage"] == "empirical" for window in cl_windows)
+    assert all(window["model_coverage"] == "unmodeled" for window in cl_windows)
     assert all(window["evidence_status"] == "illustrative" for window in cl_windows)
 
 
